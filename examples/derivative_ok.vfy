@@ -1,12 +1,21 @@
-function derivative(p: poly) returns (dp: poly)
-requires len(p) == 4
-ensures len(dp) == 3
-  and coeff(dp, 0) == coeff(p, 1)
-  and coeff(dp, 1) == 2 * coeff(p, 2)
-  and coeff(dp, 2) == 3 * coeff(p, 3)
+function derivative(p: poly, k: int) returns (dp: poly)
+locals (i: int)
+requires len(p) >= 1
+ensures (len(p) == 1 -> len(dp) == 1 and coeff(dp, 0) == 0)
+    and (len(p) > 1 -> len(dp) == len(p) - 1)
+    and (1 <= k and k < len(p) -> coeff(dp, k - 1) == k * coeff(p, k))
 {
-  dp := zero_poly(3);
-  dp := set_coeff(dp, 0, coeff(p, 1));
-  dp := set_coeff(dp, 1, 2 * coeff(p, 2));
-  dp := set_coeff(dp, 2, 3 * coeff(p, 3));
+  if len(p) == 1 {
+    dp := zero_poly(1);
+  } else {
+    dp := zero_poly(len(p) - 1);
+    i := 1;
+    while i < len(p)
+    invariant 1 <= i and i <= len(p) and len(p) > 1 and len(dp) == len(p) - 1
+      and (1 <= k and k < i -> coeff(dp, k - 1) == k * coeff(p, k))
+    {
+      dp := set_coeff(dp, i - 1, i * coeff(p, i));
+      i := i + 1;
+    }
+  }
 }

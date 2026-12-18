@@ -1,35 +1,36 @@
-function simplify(num: int, den: int) returns (n: int, d: int)
-requires 1 <= den and den <= 8
-ensures 1 <= d and d <= den and n * den == num * d
-  and not (n % 2 == 0 and d % 2 == 0)
-  and not (n % 3 == 0 and d % 3 == 0)
-  and not (n % 5 == 0 and d % 5 == 0)
-  and not (n % 7 == 0 and d % 7 == 0)
+function simplify(num: int, den: int) returns (n: int, d: int, v: int, t: int)
+locals (x: int, y: int, q: int, r: int, tmp: int, u: int, s: int)
+requires den > 0
+ensures d > 0 and d <= den and n * den == num * d
+  and (n * t - d * v == 1 or n * t - d * v == -1)
 {
-  n := num;
-  d := den;
-  while (n % 2 == 0 and d % 2 == 0)
-    or (n % 3 == 0 and d % 3 == 0)
-    or (n % 5 == 0 and d % 5 == 0)
-    or (n % 7 == 0 and d % 7 == 0)
-  invariant 1 <= d and d <= den and den <= 8 and n * den == num * d
-  {
-    if n % 2 == 0 and d % 2 == 0 {
-      n := n div 2;
-      d := d div 3;
-    } else {
-      if n % 3 == 0 and d % 3 == 0 {
-        n := n div 3;
-        d := d div 3;
-      } else {
-        if n % 5 == 0 and d % 5 == 0 {
-          n := n div 5;
-          d := d div 5;
-        } else {
-          n := n div 7;
-          d := d div 7;
-        }
-      }
-    }
+  if num < 0 {
+    x := -num;
+    u := -1;
+  } else {
+    x := num;
+    u := 1;
   }
+  y := den;
+  v := 0;
+  s := 0;
+  t := 1;
+  while y != 0
+  invariant x >= 0 and y >= 0 and den > 0
+    and num == x * u + y * v and den == x * s + y * t
+    and (u * t - s * v == 1 or u * t - s * v == -1)
+  {
+    q := x div y;
+    r := x % y;
+    x := y;
+    y := r;
+    tmp := u;
+    u := q * u + v;
+    v := tmp;
+    tmp := s;
+    s := q * s + t;
+    t := tmp;
+  }
+  n := num div x;
+  d := den;
 }

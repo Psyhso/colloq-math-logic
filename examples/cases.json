@@ -5,8 +5,8 @@
   {"file":"flag_ok.vfy","solver":"dpll","expected":"proved","title":"Логический флаг (DPLL)"},
   {"file":"gcd_ok.vfy","solver":"z3","expected":"proved","title":"Наибольший общий делитель","input":{"a":6,"b":8},"output":{"g":2}},
   {"file":"gcd_bug.vfy","solver":"z3","expected":"failed","title":"Наибольший общий делитель с ошибкой","input":{"a":6,"b":8},"output":{"g":3}},
-  {"file":"derivative_ok.vfy","solver":"z3","expected":"proved","title":"Производная многочлена","input":{"p":["1/2","-3/1","2/3","5/2"]},"output":{"dp":["-3/1","4/3","15/2"]}},
-  {"file":"derivative_bug.vfy","solver":"z3","expected":"failed","title":"Производная многочлена с ошибкой","input":{"p":["1/2","-3/1","2/3","5/2"]},"output":{"dp":["-3/1","4/3","5/1"]}},
+  {"file":"derivative_ok.vfy","solver":"z3","expected":"proved","title":"Производная многочлена","input":{"k":4,"p":["5/1","3/1","2/1","0/1","4/1"]},"output":{"dp":["3/1","4/1","0/1","16/1"]}},
+  {"file":"derivative_bug.vfy","solver":"z3","expected":"failed","title":"Производная многочлена с ошибкой","input":{"k":4,"p":["5/1","3/1","2/1","0/1","4/1"]},"output":{"dp":["3/1","2/1","0/1","4/1"]}},
   {"file":"simplify_ok.vfy","solver":"z3","expected":"proved","title":"Сокращение дроби","input":{"num":-6,"den":8},"output":{"n":-3,"d":4}},
-  {"file":"simplify_bug.vfy","solver":"z3","expected":"failed","title":"Сокращение дроби с ошибкой","input":{"num":-6,"den":8},"output":{"n":-3,"d":2}}
+  {"file":"simplify_bug.vfy","solver":"z3","expected":"failed","title":"Сокращение дроби с ошибкой","input":{"num":-6,"den":8},"output":{"n":-3,"d":8}}
 ]
