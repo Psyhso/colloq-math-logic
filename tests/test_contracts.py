@@ -11,6 +11,10 @@ from .samples import EXAMPLES, inc_entry, inc_program
 
 
 def test_ast_preserves_boolean_integer_and_rational_literal_types():
+    """Различает в дереве три константы, которые Python считает равными.
+
+    Без аргументов. Возвращает None.
+    """
     assert len({Literal(True), Literal(1), Literal(Fraction(1, 1))}) == 3
 
 
@@ -22,6 +26,14 @@ def test_ast_preserves_boolean_integer_and_rational_literal_types():
     ],
 )
 def test_verifier_checks_the_conditions_from_the_selected_program(filename, broken, result, formula):
+    """Проверяет передачу текста, дерева и условия между компонентами и выбор решателя.
+
+    :param filename: Имя файла программы inc.
+    :param broken: Признак ошибочной версии.
+    :param result: Ответ тестового решателя.
+    :param formula: Ожидаемый текст входного условия.
+    :return: None.
+    """
     source = (EXAMPLES / filename).read_text(encoding="utf-8")
     program, entry = inc_program(broken), inc_entry(broken)
     parser = Mock(spec=Parser)
@@ -46,6 +58,12 @@ def test_verifier_checks_the_conditions_from_the_selected_program(filename, brok
     ("last", "expected"), [(Proved(), "unknown"), (Failed({"flag": False}), "failed")]
 )
 def test_all_checks_are_reported_even_after_unknown(last, expected):
+    """Проверяет полноту отчёта после unknown и приоритет найденного контрпримера.
+
+    :param last: Результат второй проверки после unknown.
+    :param expected: Ожидаемый итог программы.
+    :return: None.
+    """
     flag = Var("flag")
     symbols = (VarDecl("flag", Sort.BOOL),)
     checks = (
@@ -67,6 +85,10 @@ def test_all_checks_are_reported_even_after_unknown(last, expected):
 
 
 def test_empty_condition_list_cannot_produce_a_proof():
+    """Требует ошибку генератора, если тот пропустил даже входное условие.
+
+    Без аргументов. Возвращает None.
+    """
     generator = Mock(spec=VCGenerator)
     generator.generate.return_value = ()
     solver = Mock(spec=Solver)
@@ -76,8 +98,13 @@ def test_empty_condition_list_cannot_produce_a_proof():
 
 
 def test_exponentially_expanding_substitution_returns_unknown():
+    """Проверяет возврат unknown при превышении лимита размера печатной формулы.
+
+    Без аргументов. Возвращает None.
+    """
     from verifier.app import build_verifier
 
+    # Каждая обратная подстановка удваивает число вхождений r в развёрнутом выражении.
     source = (
         "function duplicate(x: int) returns (r: int)\n"
         "requires true\nensures r > 0\n{\nr := x;\n"

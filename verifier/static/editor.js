@@ -23,6 +23,13 @@ const kindLabels = {
   exit: "Условие при выходе из цикла",
 };
 
+/**
+ * Создаёт элемент и вставляет текст программы как обычный текст, без интерпретации HTML.
+ * @param {string} tag Имя HTML-элемента.
+ * @param {string} text Текстовое содержимое.
+ * @param {string} [className] CSS-класс элемента.
+ * @returns {HTMLElement} Новый элемент без привязки к документу.
+ */
 function element(tag, text, className) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -30,13 +37,22 @@ function element(tag, text, className) {
   return node;
 }
 
+/**
+ * Создаёт кнопку перехода к строке или к точной позиции ошибки в редакторе.
+ * @param {string} program Текст на момент отправки запроса.
+ * @param {number} line Строка с единицы.
+ * @param {number} [column] Начальный столбец выделения с единицы.
+ * @returns {HTMLButtonElement} Кнопка перехода к фрагменту программы.
+ */
 function sourceLocation(program, line, column) {
   const lines = program.split("\n");
   const label = column ? `Строка ${line}, столбец ${column}` : `Строка ${line}`;
   const location = element("button", label);
   location.type = "button";
+  /** Выделяет фрагмент, пока текст совпадает с проверенной версией. @returns {void} */
   location.addEventListener("click", () => {
     if (source.value !== program) return;
+    // К смещению offset прибавляем длину очередной строки item и символ перевода строки.
     const start = lines.slice(0, line - 1).reduce((offset, item) => offset + item.length + 1, 0);
     source.focus();
     source.setSelectionRange(start + (column ? column - 1 : 0), start + lines[line - 1].length);
@@ -44,15 +60,30 @@ function sourceLocation(program, line, column) {
   return location;
 }
 
+/**
+ * Форматирует скаляры и коэффициенты для контрмодели и контрольного запуска.
+ * @param {boolean|number|string|string[]} value Значение из модели или контрольного запуска.
+ * @returns {string} Значение в текстовом виде с сохранением точной записи дробей.
+ */
 function modelValue(value) {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (Array.isArray(value)) return `[${value.join(", ")}]`;
   return String(value);
 }
 
+/**
+ * Показывает контрольные данные из манифеста только для неизменённого примера.
+ * @param {Object} [program] Пример из каталога. Без него панель скрывается.
+ * @returns {void} Обновляет панель контрольного запуска.
+ */
 function showControlRun(program) {
   controlRun.hidden = true;
   if (!program?.input || !program.output || source.value !== program.source) return;
+  /**
+   * Форматирует набор значений для текстовых полей контрольного запуска.
+   * @param {Object} bindings Значения переменных по именам.
+   * @returns {string} По одной паре «имя = значение» на строку.
+   */
   const display = (bindings) => Object.entries(bindings)
     .map(([name, value]) => `${name} = ${modelValue(value)}`)
     .join("\n");
@@ -64,6 +95,13 @@ function showControlRun(program) {
   controlRun.hidden = false;
 }
 
+/**
+ * Выводит контрмодель с пояснением, в какой точке программы заданы значения.
+ * @param {HTMLElement} parent Контейнер результата проверки.
+ * @param {string} kind Вид условия верификации.
+ * @param {Object} model Значения свободных переменных по именам.
+ * @returns {void} Добавляет описание состояния и доступные значения в контейнер.
+ */
 function renderModel(parent, kind, model) {
   const titles = {
     entry: "Значения на входе в функцию",
@@ -79,6 +117,7 @@ function renderModel(parent, kind, model) {
     parent.append(element("p", "Для контрпримера значения переменных не требуются."));
     return;
   }
+  // Массив в модели однозначно обозначает коэффициенты многочлена.
   if (bindings.some(([, value]) => Array.isArray(value))) {
     parent.append(element("p", "Коэффициенты многочлена перечислены от младшей степени к старшей."));
   }
@@ -98,6 +137,12 @@ function renderModel(parent, kind, model) {
   parent.append(table);
 }
 
+/**
+ * Собирает карточку условия с исходной строкой, формулой и ответом решателя.
+ * @param {Object} check Условие с результатом решателя из отчёта API.
+ * @param {string} program Исходный текст, к которому относится проверка.
+ * @returns {HTMLElement} Карточка для вставки в список результатов.
+ */
 function renderCheck(check, program) {
   const {id, kind, line, formula, result} = check;
   const article = element("article", "");
@@ -118,6 +163,12 @@ function renderCheck(check, program) {
   return article;
 }
 
+/**
+ * Показывает сообщение сервера и добавляет переход к ошибке при наличии координат.
+ * @param {Object|string|null} detail Поле detail из ответа API или null при сбое запроса.
+ * @param {string} program Текст отправленной программы.
+ * @returns {void} Обновляет статус и при наличии координат добавляет кнопку перехода.
+ */
 function showError(detail, program) {
   status.className = "failed";
   if (detail?.message && program.split("\n")[detail.line - 1] !== undefined) {
@@ -128,6 +179,11 @@ function showError(detail, program) {
   }
 }
 
+/**
+ * Блокирует правку программы на время проверки и выводит отчёт или ошибку.
+ * @param {SubmitEvent} event Событие отправки формы редактора.
+ * @returns {Promise<void>} Завершается после восстановления доступности полей.
+ */
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const program = source.value;
@@ -146,7 +202,8 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({source: program, solver: selectedSolver}),
     });
     const report = JSON.parse(await response.text(), (_key, value, context) => {
-      // Для больших целых сохраняем исходную запись, чтобы не потерять точность.
+      // Возвращаем value без изменений, кроме больших целых. Для них берём исходную
+      // запись из context.source, если браузер передал контекст разбора JSON.
       if (typeof value === "number" && !Number.isSafeInteger(value)) {
         return context?.source ?? value;
       }
@@ -169,6 +226,7 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+/** Сбрасывает отчёт и привязку к примеру после правки исходника. @returns {void} */
 source.addEventListener("input", () => {
   examples.value = "";
   showControlRun();
@@ -177,6 +235,10 @@ source.addEventListener("input", () => {
   status.textContent = "Программа изменена. Запустите проверку.";
 });
 
+/**
+ * Заполняет список примеров с сервера, оставляя редактор доступным при ошибке загрузки.
+ * @returns {Promise<void>} Завершается после обновления списка или вывода ошибки.
+ */
 async function loadExamples() {
   try {
     const response = await fetch("./api/examples");
@@ -188,6 +250,7 @@ async function loadExamples() {
       examples.append(option);
     }
     examples.disabled = submit.disabled || programs.length === 0;
+    /** Загружает выбранный пример и его решатель, очищает прошлый отчёт. @returns {void} */
     examples.addEventListener("change", () => {
       const program = programs[examples.value];
       if (!program) {

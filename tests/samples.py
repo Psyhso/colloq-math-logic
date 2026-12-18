@@ -1,4 +1,4 @@
-"""Shared examples for developers working on one stage at a time."""
+"""Эталонные деревья и условия для независимой проверки компонентов верификатора."""
 
 from pathlib import Path
 
@@ -10,6 +10,11 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def inc_program(broken: bool = False) -> Program:
+    """Строит дерево inc вручную, выбирая прибавление единицы или ошибочное вычитание.
+
+    :param broken: Признак выбора вычитания вместо прибавления единицы.
+    :return: Дерево функции inc с выбранным присваиванием.
+    """
     assignment = Binary("-" if broken else "+", Var("x"), Literal(1))
     return Program(
         name="inc",
@@ -23,6 +28,11 @@ def inc_program(broken: bool = False) -> Program:
 
 
 def inc_entry(broken: bool = False) -> VerificationCondition:
+    """Задаёт ожидаемую формулу входа в inc независимо от генератора условий.
+
+    :param broken: Признак ошибочной версии inc.
+    :return: Входное условие с подставленным выражением для r.
+    """
     program = inc_program(broken)
     new_r = Binary("-" if broken else "+", Var("x"), Literal(1))
     formula = Binary("->", program.requires, Binary(">", new_r, Var("x")))

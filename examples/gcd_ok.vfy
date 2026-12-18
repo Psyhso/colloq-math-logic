@@ -1,12 +1,12 @@
-function gcd(a: int, b: int) returns (g: int, v: int, t: int)
+function gcd(a: int, b: int) returns (g: int, v: int, t: int)  // НОД со свидетельством по тождеству Безу.
 locals (u: int, s: int, x: int, y: int, q: int, r: int, tmp: int)
-requires a >= 0 and b >= 0 and not (a == 0 and b == 0)
-ensures g > 0 and a % g == 0 and b % g == 0
-  and (a * t - b * v == g or a * t - b * v == -g)
+requires a >= 0 and b >= 0 and not (a == 0 and b == 0)  // Входы a и b неотрицательны, хотя бы одно число положительно.
+ensures g > 0 and a % g == 0 and b % g == 0  // g — НОД исходной пары.
+  and (a * t - b * v == g or a * t - b * v == -g)  // v и t задают линейную комбинацию для проверки НОД.
 {
   x := a;
   y := b;
-  u := 1;
+  u := 1;  // В начале a = 1·x + 0·y, b = 0·x + 1·y.
   v := 0;
   s := 0;
   t := 1;
@@ -16,15 +16,15 @@ ensures g > 0 and a % g == 0 and b % g == 0
     and (u * t - s * v == 1 or u * t - s * v == -1)
   {  // По инварианту a·t − b·v = x·(u·t − s·v) = ±x.
     q := x div y;
-    r := x % y;
+    r := x % y;  // До смены пары имеем x = q·y + r.
     x := y;
     y := r;
-    tmp := u;
+    tmp := u;  // Подставляем x = q·y + r в a = x·u + y·v и получаем y·(q·u + v) + r·u.
     u := q * u + v;
     v := tmp;
-    tmp := s;
+    tmp := s;  // Так же обновляем представление b. Старое s понадобится для t.
     s := q * s + t;
     t := tmp;
   }
-  g := x;
+  g := x;  // При y = 0 общий делитель x подтверждается равенством Безу.
 }

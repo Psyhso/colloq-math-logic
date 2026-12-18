@@ -10,14 +10,26 @@ from verifier.syntax import Binary, Call, Literal, Quantified, Sort, Unary, Var,
 P, Q = Var("p"), Var("q")
 X = Var("x")
 SYMBOLS = (VarDecl("p", Sort.BOOL), VarDecl("q", Sort.BOOL), VarDecl("x", Sort.INT))
+# Для эталонной таблицы раскрываем импликацию по тождеству a → b ≡ ¬a ∨ b.
 OPERATORS = {"and": and_, "or": or_, "->": lambda a, b: not a or b, "==": eq, "!=": ne}
 
 
 def check(formula):
+    """Проверяет формулу через DPLL с фиксированным набором объявлений.
+
+    :param formula: Булево выражение для проверки на общезначимость.
+    :return: Ответ DPLL для входного условия.
+    """
     return DPLLSolver().check(VerificationCondition("entry", VCKind.ENTRY, 1, formula, SYMBOLS))
 
 
 def evaluate(formula, values):
+    """Вычисляет булеву формулу при заданных значениях без перевода в КНФ.
+
+    :param formula: Дерево булева выражения.
+    :param values: Логические значения переменных по именам.
+    :return: Значение формулы на заданном наборе.
+    """
     match formula:
         case Var(name):
             return values[name]
@@ -31,6 +43,10 @@ def evaluate(formula, values):
 
 
 def test_boolean_constants_and_source_model():
+    """Проверяет константы и минимальную модель, опровергающую одиночную переменную.
+
+    Без аргументов. Возвращает None.
+    """
     assert check(Literal(True)) == Proved()
     assert check(Literal(False)) == Failed({})
     assert check(P) == Failed({"p": False})
@@ -38,6 +54,11 @@ def test_boolean_constants_and_source_model():
 
 @pytest.mark.parametrize("operator", OPERATORS)
 def test_operators_match_truth_table(operator):
+    """Сверяет оператор и отрицание результата с перебором всех значений p и q.
+
+    :param operator: Логическая операция для всех пар тестовых выражений.
+    :return: None.
+    """
     terms = (P, Q, Literal(True), Literal(False), Unary("not", P), Binary("or", P, Q))
     for left, right in product(terms, repeat=2):
         formula = Binary(operator, left, right)
@@ -54,6 +75,10 @@ def test_operators_match_truth_table(operator):
 
 
 def test_exhausts_both_branches_to_prove_a_tautology():
+    """Проверяет доказательство тавтологии, требующее отката и разбора обеих ветвей.
+
+    Без аргументов. Возвращает None.
+    """
     not_p, not_q = Unary("not", P), Unary("not", Q)
     formula = Binary(
         "or",
@@ -75,6 +100,12 @@ def test_exhausts_both_branches_to_prove_a_tautology():
     ],
 )
 def test_unknown_explains_unsupported_expression(formula, reason):
+    """Требует указать в причине unknown конкретную неподдерживаемую конструкцию.
+
+    :param formula: Выражение вне поддерживаемого фрагмента.
+    :param reason: Ожидаемый фрагмент причины unknown.
+    :return: None.
+    """
     result = check(formula)
     assert isinstance(result, Unknown)
     assert reason in result.reason

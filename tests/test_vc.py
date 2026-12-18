@@ -11,17 +11,35 @@ from .samples import inc_entry, inc_program
 
 
 class PublicWP:
+    """Минимальная реализация интерфейса WP без вспомогательного метода step."""
+
     def pre(self, block, post):
+        """Передаёт блок стандартной реализации через единственный публичный метод.
+
+        :param block: Упорядоченная последовательность команд.
+        :param post: Постусловие на выходе из блока.
+        :return: Предусловие, рассчитанное через WP.pre.
+        """
         return WP().pre(block, post)
 
 
 @pytest.mark.parametrize("wp", [WP(), PublicWP()])
 @pytest.mark.parametrize("broken", [False, True])
 def test_entry_uses_injected_wp(wp, broken):
+    """Сравнивает входное условие с эталоном для обеих реализаций интерфейса WP.
+
+    :param wp: Проверяемая реализация интерфейса WeakestPrecondition.
+    :param broken: Признак ошибочной версии inc.
+    :return: None.
+    """
     assert ConditionGenerator(wp).generate(inc_program(broken)) == (inc_entry(broken),)
 
 
 def test_nested_loop_order_and_continuations():
+    """Проверяет порядок вложенных циклов и требования к состоянию после каждого из них.
+
+    Без аргументов. Возвращает None.
+    """
     flag, invariant, post = Var("flag"), Var("invariant"), Var("post")
     true = Literal(True)
     inner = While(flag, true, (), 23)
@@ -57,6 +75,7 @@ def test_nested_loop_order_and_continuations():
     assert vcs[4].formula == implies(negate(flag), invariant)
     assert vcs[6].formula == implies(negate(flag), after_if)
 
+    # Сдвиг строк меняет координаты, но сохраняет путь к команде в дереве.
     shifted_if = replace(
         program.body[1],
         line=121,
@@ -70,6 +89,10 @@ def test_nested_loop_order_and_continuations():
 
 
 def test_preservation_requires_defined_guard_from_invariant():
+    """Требует определённости деления в условии цикла для всех состояний инварианта.
+
+    Без аргументов. Возвращает None.
+    """
     x = Var("x")
     zero = Literal(0)
     requires = Binary("!=", x, zero)
@@ -89,6 +112,10 @@ def test_preservation_requires_defined_guard_from_invariant():
     assert preservation.formula == requires
 
 def test_loop_conditions_use_previous_and_next_loop_invariants():
+    """Проверяет, что выход первого цикла устанавливает инвариант второго.
+
+    Без аргументов. Возвращает None.
+    """
     first, second, post = Var("first"), Var("second"), Var("post")
     program = Program(
         "consecutive",

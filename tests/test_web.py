@@ -12,6 +12,10 @@ from .samples import EXAMPLES, inc_entry, inc_program
 
 
 def test_inc_example_through_http_and_verifier():
+    """Сравнивает HTTP-ответ на ошибочную версию inc с эталонным JSON.
+
+    Без аргументов. Возвращает None.
+    """
     parser, generator, solver = Mock(spec=Parser), Mock(spec=VCGenerator), Mock(spec=Solver)
     parser.parse.return_value = inc_program(broken=True)
     generator.generate.return_value = (inc_entry(broken=True),)
@@ -26,6 +30,10 @@ def test_inc_example_through_http_and_verifier():
 
 
 def test_web_returns_exact_model_values_and_all_three_result_shapes():
+    """Проверяет сериализацию трёх видов результата и точность значений контрмодели.
+
+    Без аргументов. Возвращает None.
+    """
     service = Mock(spec=Verifier)
     model = {"flag": True, "x": 1, "q": "1/2", "p": ["0/1", "-3/2"]}
     service.verify.return_value = Report("sample", Status.FAILED, (
@@ -52,6 +60,10 @@ def test_web_returns_exact_model_values_and_all_three_result_shapes():
 
 
 def test_source_error_has_position():
+    """Проверяет передачу позиции синтаксической ошибки в теле ответа 422.
+
+    Без аргументов. Возвращает None.
+    """
     service = Mock(spec=Verifier)
     service.verify.side_effect = SourceError("expected a function", 2, 4)
     response = TestClient(create_app(service)).post("/api/verify", json={"source": "\n   broken"})
@@ -61,6 +73,10 @@ def test_source_error_has_position():
 
 
 def test_contract_is_available_before_implementations():
+    """Проверяет доступность схемы OpenAPI и коды ошибок без подключённого верификатора.
+
+    Без аргументов. Возвращает None.
+    """
     client = TestClient(create_app())
     assert client.get("/docs").status_code == 200
     operation = client.get("/openapi.json").json()["paths"]["/api/verify"]["post"]
@@ -70,6 +86,10 @@ def test_contract_is_available_before_implementations():
 
 
 def test_request_for_a_solver_that_is_not_connected():
+    """Ожидает HTTP 503 и имя запрошенного решателя, если он не подключён.
+
+    Без аргументов. Возвращает None.
+    """
     service = Mock(spec=Verifier)
     service.verify.side_effect = SolverUnavailable("Solver 'dpll' is not configured")
     response = TestClient(create_app(service)).post(

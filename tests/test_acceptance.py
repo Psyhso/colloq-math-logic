@@ -22,11 +22,14 @@ LOOP_CHECKS = {
     "simplify_ok.vfy": ("body/6", None),
     "simplify_bug.vfy": ("body/6", "exit"),
 }
+# Каждая операция принимает значения a и b и возвращает число или результат сравнения.
 _OPERATIONS = {
     "+": operator.add,
     "-": operator.sub,
     "*": operator.mul,
+    # Fraction сохраняет точное частное даже при делении двух целых.
     "/": lambda a, b: Fraction(a) / Fraction(b),
+    # При любом знаке b остаток лежит в [0, |b|). Частное восстанавливаем из a = bq + r.
     "div": lambda a, b: (a - a % abs(b)) // b,
     "%": lambda a, b: a % abs(b),
     "==": operator.eq,
@@ -39,7 +42,12 @@ _OPERATIONS = {
 
 
 def evaluate(expr, state):
-    """Concrete semantics for the examples and countermodel replay."""
+    """Вычисляет выражение на конкретных значениях при проверке примеров и контрмоделей.
+
+    :param expr: Дерево выражения из проверяемого примера.
+    :param state: Значения доступных переменных по именам.
+    :return: Вычисленный скаляр или список коэффициентов многочлена.
+    """
     match expr:
         case Var(name):
             return state[name]
@@ -49,6 +57,7 @@ def evaluate(expr, state):
             return -evaluate(operand, state)
         case Unary("not", operand):
             return not evaluate(operand, state)
+        # Логические операции вычисляем отдельно, чтобы пропускать ненужную правую часть.
         case Binary("and", left, right):
             return evaluate(left, state) and evaluate(right, state)
         case Binary("or", left, right):
@@ -76,6 +85,12 @@ def evaluate(expr, state):
 
 
 def execute(block, state):
+    """Выполняет присваивания, ветвления и циклы примера, изменяя переданное состояние.
+
+    :param block: Упорядоченная последовательность команд.
+    :param state: Изменяемый словарь значений переменных по именам.
+    :return: None. Результаты присваиваний остаются в state.
+    """
     for statement in block:
         match statement:
             case Assign(target, expr):
@@ -83,6 +98,7 @@ def execute(block, state):
             case If(condition, then_body, else_body):
                 execute(then_body if evaluate(condition, state) else else_body, state)
             case While(condition, _, body):
+                # Лимит защищает только тестовый запуск. Верификатор цикл не разворачивает.
                 for _ in range(100):
                     if not evaluate(condition, state):
                         break
@@ -94,6 +110,11 @@ def execute(block, state):
 
 
 def decode_model(model):
+    """Восстанавливает точные дроби и коэффициенты из JSON-представления модели.
+
+    :param model: Словарь значений из JSON-ответа или манифеста.
+    :return: Новый словарь с объектами Fraction вместо строк дробей.
+    """
     return {
         name: [Fraction(coefficient) for coefficient in value]
         if isinstance(value, list)
@@ -103,6 +124,12 @@ def decode_model(model):
 
 
 def assert_model_values(model, symbols):
+    """Сверяет имена и типы значений модели с объявлениями программы и форматом API.
+
+    :param model: Контрмодель из ответа API.
+    :param symbols: Объявления переменных проверяемой формулы.
+    :return: None при соответствии типов и формата.
+    """
     sorts = {symbol.name: symbol.sort.value for symbol in symbols}
     assert model.keys() <= sorts.keys()
     for name, value in model.items():
@@ -120,22 +147,45 @@ def assert_model_values(model, symbols):
 
 
 def format_rational(value):
+    """Записывает дробь в формате API с явным знаменателем, включая единицу.
+
+    :param value: Точная дробь Fraction.
+    :return: Строка вида p/q.
+    """
     return f"{value.numerator}/{value.denominator}"
 
 
 @pytest.fixture(scope="module")
 def verifier():
+    """Собирает проверяемую конфигурацию с реальными парсером и решателями.
+
+    Без аргументов.
+
+    :return: Экземпляр Verifier для одного теста.
+    """
     return build_verifier()
 
 
 @pytest.fixture(scope="module")
 def client(verifier):
+    """Открывает тестовый HTTP-клиент для того же экземпляра верификатора.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :yield: Тестовый клиент приложения. Фикстура закрывает его после теста.
+    """
     with TestClient(create_app(verifier)) as http:
         yield http
 
 
 @pytest.mark.parametrize("case", CASES, ids=[f"{case['file']}:{case['solver']}" for case in CASES])
 def test_manifest_examples(case, verifier, client):
+    """Сверяет отчёт API с манифестом и проверяет найденные контрмодели на самих формулах.
+
+    :param case: Запись манифеста для выбранной программы и решателя.
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :param client: Тестовый HTTP-клиент приложения.
+    :return: None.
+    """
     source = (EXAMPLES / case["file"]).read_text(encoding="utf-8")
     program = verifier.parser.parse(source)
     conditions = verifier.generator.generate(program)
@@ -159,8 +209,11 @@ def test_manifest_examples(case, verifier, client):
         result = check["result"]
         if result["status"] == "failed":
             assert_model_values(result["model"], condition.symbols)
+            # Подставляем модель в исходную формулу независимо от перевода этой формулы в Z3 или КНФ.
             concrete = decode_model(result["model"])
             assert evaluate(condition.formula, concrete) is False
+            # Для входа с известными параметрами можно повторить выполнение с начала.
+            # Модель шага цикла может описывать недостижимое промежуточное состояние.
             if condition.kind == "entry" and all(symbol.name in concrete for symbol in program.inputs):
                 state = {symbol.name: concrete[symbol.name] for symbol in program.inputs}
                 assert evaluate(program.requires, state) is True
@@ -171,6 +224,7 @@ def test_manifest_examples(case, verifier, client):
     else:
         assert all(check["result"]["status"] == "proved" for check in report["checks"])
 
+    # Контрольные входы заданы авторами примера и могут отличаться от модели решателя.
     if "input" in case:
         state = decode_model(case["input"])
         assert evaluate(program.requires, state) is True
@@ -181,6 +235,14 @@ def test_manifest_examples(case, verifier, client):
 
 @pytest.mark.parametrize("a,b,expected", [(0, 5, 5), (5, 0, 5), (48, 18, 6), (0, 0, None)])
 def test_gcd(verifier, a, b, expected):
+    """Проверяет область допустимых входов, НОД и удостоверяющее его равенство Безу.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :param a: Первое число.
+    :param b: Второе число.
+    :param expected: Ожидаемый НОД или None для недопустимой пары.
+    :return: None.
+    """
     program = verifier.parser.parse((EXAMPLES / "gcd_ok.vfy").read_text(encoding="utf-8"))
     state = {"a": a, "b": b}
     if expected is None:
@@ -195,6 +257,13 @@ def test_gcd(verifier, a, b, expected):
 
 @pytest.mark.parametrize("p,expected", [([5], [0]), ([5, 3, 2, 0, 4], [3, 4, 0, 16])])
 def test_derivative(verifier, p, expected):
+    """Сверяет производную с эталоном и проверяет контракт для каждого допустимого индекса.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :param p: Коэффициенты в порядке возрастания степени.
+    :param expected: Эталонные коэффициенты производной.
+    :return: None.
+    """
     program = verifier.parser.parse((EXAMPLES / "derivative_ok.vfy").read_text(encoding="utf-8"))
     for k in range(len(p)):
         state = decode_model({"p": p, "k": k})
@@ -206,6 +275,14 @@ def test_derivative(verifier, p, expected):
 
 @pytest.mark.parametrize("num,den,expected", [(0, 5, (0, 1)), (-42, 63, (-2, 3))])
 def test_simplify(verifier, num, den, expected):
+    """Проверяет сокращённую пару и свидетельство взаимной простоты числителя и знаменателя.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :param num: Числитель исходной дроби.
+    :param den: Положительный знаменатель.
+    :param expected: Ожидаемая пара после сокращения.
+    :return: None.
+    """
     program = verifier.parser.parse((EXAMPLES / "simplify_ok.vfy").read_text(encoding="utf-8"))
     state = {"num": num, "den": den}
     assert evaluate(program.requires, state) is True
@@ -216,6 +293,11 @@ def test_simplify(verifier, num, den, expected):
 
 
 def test_weak_invariant_reports_exit_state(verifier):
+    """Показывает, как слабый инвариант допускает недостижимое состояние на выходе.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :return: None.
+    """
     source = """function count(n: int) returns (x: int)
 requires n >= 0
 ensures x == n
@@ -236,7 +318,7 @@ ensures x == n
     model = exit_check.result.model
     assert model["x"] >= 0 and model["x"] > model["n"]
 
-    # The weak invariant admits states that the loop does not reach.
+    # Инвариант допускает x > n, хотя при таком шаге цикла это состояние недостижимо.
     program = verifier.parser.parse(source)
     state = {"n": 1}
     execute(program.body, state)
@@ -245,6 +327,12 @@ ensures x == n
 
 @pytest.mark.parametrize("solver", ("dpll", "z3"))
 def test_assume_false_blocks_later_assertion_and_postcondition(verifier, solver):
+    """Проверяет, что после assume false путь до assert и постусловия исключён.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :param solver: Имя решателя для проверки недостижимого пути.
+    :return: None.
+    """
     source = """function blocked() returns ()
 requires true
 ensures false
@@ -260,6 +348,11 @@ ensures false
 
 
 def test_dpll_arithmetic_returns_unknown(verifier):
+    """Ожидает от DPLL статус unknown с объяснением при встрече арифметики.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :return: None.
+    """
     source = (EXAMPLES / "inc_ok.vfy").read_text(encoding="utf-8")
     report = verifier.verify(source, "dpll")
     assert report.status == "unknown"
@@ -268,6 +361,11 @@ def test_dpll_arithmetic_returns_unknown(verifier):
 
 
 def test_http_preserves_exact_rational_integer_and_boolean_model(client):
+    """Проверяет, что HTTP сохраняет точную дробь и различает целые и логические значения.
+
+    :param client: Тестовый HTTP-клиент приложения.
+    :return: None.
+    """
     source = """function exact(q: rat, n: int, ok: bool) returns ()
 requires q == -2 / 3 and n == 7 and ok
 ensures false
@@ -281,6 +379,11 @@ ensures false
 
 
 def test_euclidean_division_and_short_circuit_guard(verifier):
+    """Проверяет знаки частного и остатка и пропуск деления на ноль в правой части or.
+
+    :param verifier: Экземпляр верификатора для текущего теста.
+    :return: None.
+    """
     source = """function arithmetic(d: int) returns (q: int, remainder: int)
 requires d == 0 or d == -3
 ensures q == 3 and remainder == 2
@@ -301,6 +404,12 @@ ensures q == 3 and remainder == 2
     ids=("oversized-integer-literal", "deep-boolean-chain"),
 )
 def test_http_reports_excessive_source_as_a_diagnostic(client, condition):
+    """Ожидает HTTP 422 с позицией слишком длинного числа или глубокой цепочки операций.
+
+    :param client: Тестовый HTTP-клиент приложения.
+    :param condition: Фрагмент постусловия с превышением одного из лимитов парсера.
+    :return: None.
+    """
     source = f"function bounded(x: int) returns ()\nrequires true\nensures {condition}\n{{ skip; }}"
     response = client.post("/api/verify", json={"source": source})
     assert response.status_code == 422

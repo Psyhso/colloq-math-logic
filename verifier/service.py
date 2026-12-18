@@ -11,6 +11,8 @@ from .syntax import Binary, Call, Expr, Literal, Parser, Quantified, Unary, Var
 
 
 class Status(StrEnum):
+    """Итог проверки программы с учётом всех условий верификации."""
+
     PROVED = "proved"
     FAILED = "failed"
     UNKNOWN = "unknown"
@@ -18,6 +20,15 @@ class Status(StrEnum):
 
 @dataclass(frozen=True)
 class Check:
+    """Формула и ответ решателя с привязкой к строке исходной программы.
+
+    :param id: Идентификатор условия в дереве программы.
+    :param kind: Назначение проверки — вход, сохранение инварианта или выход.
+    :param line: Номер строки в исходной программе с единицы.
+    :param formula: Текст условия верификации или отметка превышения лимита.
+    :param result: Ответ решателя для этого условия.
+    """
+
     id: str
     kind: VCKind
     line: int
@@ -27,6 +38,13 @@ class Check:
 
 @dataclass(frozen=True)
 class Report:
+    """Сводный результат программы и все проверки в порядке выдачи генератора.
+
+    :param program: Имя проверенной функции.
+    :param status: Сводный статус с приоритетом failed над unknown.
+    :param checks: Записи о проверках в порядке генерации.
+    """
+
     program: str
     status: Status
     checks: tuple[Check, ...]
@@ -41,11 +59,23 @@ class FormulaLimit(ValueError):
 
 
 def format_expr(expr: Expr) -> str:
-    """Выводит формулу со скобками, сохраняя порядок операций."""
+    """Выводит формулу со скобками, сохраняя порядок операций.
+
+    :param expr: Корень дерева формулы.
+    :return: Строка с явными скобками и точной записью дробей.
+    :raises FormulaLimit: Превышена допустимая глубина или размер вывода.
+    """
     remaining = 20_000
 
     def render(node: Expr, depth: int = 1) -> str:
+        """Печатает поддерево, расходуя общий для всей формулы лимит узлов.
+
+        :param node: Поддерево печатаемого выражения.
+        :param depth: Текущая глубина, считая корень первым уровнем.
+        :return: Текст подвыражения в синтаксисе верификатора.
+        """
         nonlocal remaining
+        # Каждое появление общего поддерева увеличивает длину текста формулы.
         remaining -= 1
         if remaining < 0 or depth > 200:
             raise FormulaLimit("Generated formula exceeds the verifier's size limit")
@@ -74,6 +104,12 @@ def format_expr(expr: Expr) -> str:
 
 
 def check_condition(vc: VerificationCondition, engine: Solver) -> Check:
+    """Формирует запись отчёта, возвращая unknown при превышении лимита вывода.
+
+    :param vc: Условие верификации с формулой и объявлениями переменных.
+    :param engine: Решатель, выбранный для текущей программы.
+    :return: Запись Check с формулой, позицией и результатом.
+    """
     try:
         formula = format_expr(vc.formula)
     except FormulaLimit as error:
@@ -82,13 +118,30 @@ def check_condition(vc: VerificationCondition, engine: Solver) -> Check:
 
 
 class Verifier:
+    """Координирует разбор, построение условий и проверку выбранным решателем."""
+
     def __init__(self, parser: Parser, generator: VCGenerator, solvers: Mapping[str, Solver]) -> None:
+        """Настраивает компоненты проверки для повторного использования.
+
+        :param parser: Парсер исходного языка.
+        :param generator: Генератор условий по дереву Program.
+        :param solvers: Соответствие имён экземплярам решателей.
+        :return: None. Сохраняет компоненты и отдельную копию реестра.
+        """
         self.parser = parser
         self.generator = generator
         self.solvers = dict(solvers)
 
     def verify(self, source: str, solver: str = "z3") -> Report:
-        """Строит условия по дереву программы и проверяет каждое выбранным решателем."""
+        """Строит условия по дереву программы и проверяет каждое выбранным решателем.
+
+        :param source: Текст функции с контрактом.
+        :param solver: Имя подключённого решателя, по умолчанию z3.
+        :return: Отчёт со сводным статусом и результатами отдельных проверок.
+        :raises SolverUnavailable: Запрошенное имя отсутствует в реестре.
+        :raises SourceError: Исходный текст не прошёл статическую проверку.
+        :raises ValueError: Генератор не выдал входное условие первым.
+        """
         engine = self.solvers.get(solver)
         if engine is None:
             raise SolverUnavailable(f"Solver '{solver}' is not configured")
@@ -100,9 +153,11 @@ class Verifier:
             reason = Unknown("Generated condition exceeds the verifier's recursion limit")
             entry = Check("entry", VCKind.ENTRY, program.line, "…", reason)
             return Report(program.name, Status.UNKNOWN, (entry,))
+        # Входное условие обязательно даже для пустого тела и программ без циклов.
         if not conditions or conditions[0].kind != VCKind.ENTRY:
             raise ValueError("The generator must return the entry condition first")
 
+        # Собираем весь отчёт, даже если первая проверка уже дала контрпример.
         checks = tuple(check_condition(vc, engine) for vc in conditions)
 
         # Одной контрмодели достаточно для failed, даже если другие проверки дали unknown.

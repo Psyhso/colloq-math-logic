@@ -1,4 +1,4 @@
-function invert(flag: bool) returns (result: bool)
+function invert(flag: bool) returns (result: bool)  // По флагу flag возвращает противоположное значение result.
 requires true
 ensures result == not flag
 {

@@ -9,6 +9,12 @@ from .z3_solver import Z3Solver
 
 
 def build_verifier() -> Verifier:
+    """Создаёт стандартную конфигурацию сервиса проверки.
+
+    Без аргументов.
+
+    :return: Готовый Verifier с правилами WP и решателями z3 и dpll.
+    """
     return Verifier(
         ProgramParser(),
         ConditionGenerator(WP()),

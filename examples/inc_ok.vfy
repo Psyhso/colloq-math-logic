@@ -1,4 +1,4 @@
-function inc(x: int) returns (r: int)
+function inc(x: int) returns (r: int)  // По x возвращает r = x + 1.
 requires x >= 0
 ensures r > x
 {

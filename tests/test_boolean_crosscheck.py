@@ -12,6 +12,11 @@ from .test_dpll import OPERATORS, evaluate
 
 @pytest.mark.parametrize("op", OPERATORS)
 def test_dpll_and_z3_agree_with_truth_tables(op):
+    """Сверяет ответы обоих решателей на вложенных формулах с полной таблицей истинности.
+
+    :param op: Внешняя логическая операция в проверяемой формуле.
+    :return: None.
+    """
     pytest.importorskip("z3")
     p, q = Var("p"), Var("q")
     symbols = (VarDecl("p", Sort.BOOL), VarDecl("q", Sort.BOOL))
@@ -27,4 +32,5 @@ def test_dpll_and_z3_agree_with_truth_tables(op):
                 assert result == Proved(), nested
             else:
                 assert isinstance(result, Failed), nested
+                # Решатели могут вернуть разные модели. Каждая должна опровергать формулу.
                 assert evaluate(nested, result.model) is False

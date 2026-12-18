@@ -11,6 +11,10 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def test_browser_page_serves_editor_and_script():
+    """Проверяет выдачу редактора и подключение клиентского сценария.
+
+    Без аргументов. Возвращает None.
+    """
     app = FastAPI()
     install_ui(app)
     client = TestClient(app)
@@ -30,6 +34,10 @@ def test_browser_page_serves_editor_and_script():
 
 
 def test_lists_project_examples_with_solver_and_source():
+    """Сверяет каталог редактора с файлами примеров и указанными для них решателями.
+
+    Без аргументов. Возвращает None.
+    """
     app = FastAPI()
     install_ui(app)
     cases = json.loads((EXAMPLES / "cases.json").read_text(encoding="utf-8"))

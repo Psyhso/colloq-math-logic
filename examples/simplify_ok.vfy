@@ -1,12 +1,12 @@
-function simplify(num: int, den: int) returns (n: int, d: int, v: int, t: int)
+function simplify(num: int, den: int) returns (n: int, d: int, v: int, t: int)  // Сокращение дроби.
 locals (x: int, y: int, q: int, r: int, tmp: int, u: int, s: int)
-requires den > 0
-ensures d > 0 and d <= den and n * den == num * d
-  and (n * t - d * v == 1 or n * t - d * v == -1)
+requires den > 0  // Входная дробь num/den имеет положительный знаменатель.
+ensures d > 0 and d <= den and n * den == num * d  // n/d — равная ей сокращённая дробь.
+  and (n * t - d * v == 1 or n * t - d * v == -1)  // v и t подтверждают взаимную простоту n и d.
 {  // Любой общий делитель n и d делит n·t − d·v = ±1.
   if num < 0 {
     x := -num;
-    u := -1;
+    u := -1;  // При x = |num| знак u сохраняет равенство num = x·u.
   } else {
     x := num;
     u := 1;
@@ -18,19 +18,19 @@ ensures d > 0 and d <= den and n * den == num * d
   while y != 0  // Алгоритм Евклида находит НОД(|num|, den).
   invariant x >= 0 and y >= 0 and den > 0
     and num == x * u + y * v and den == x * s + y * t
-    and (u * t - s * v == 1 or u * t - s * v == -1)
+    and (u * t - s * v == 1 or u * t - s * v == -1)  // Определитель меняет знак на каждом шаге.
   {
     q := x div y;
     r := x % y;
     x := y;
     y := r;
-    tmp := u;
+    tmp := u;  // После замены (x, y) на (y, r) коэффициенты (u, v) становятся (q·u + v, u).
     u := q * u + v;
     v := tmp;
-    tmp := s;
+    tmp := s;  // Для знаменателя выполняем такую же замену коэффициентов.
     s := q * s + t;
     t := tmp;
   }
-  n := num div x;
-  d := den div x;
+  n := num div x;  // При y = 0 инвариант даёт num = x·u, den = x·s и x > 0.
+  d := den div x;  // Делим обе части дроби на один и тот же НОД.
 }

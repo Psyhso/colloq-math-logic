@@ -13,21 +13,44 @@ from .ui import install_ui
 
 
 class VerifyRequest(BaseModel):
+    """Исходный текст программы и имя решателя для одной проверки.
+
+    - source — программа на языке верификатора.
+    - solver — имя решателя, z3 по умолчанию или dpll.
+    """
+
     source: str
     solver: Literal["z3", "dpll"] = "z3"
 
 
 class CheckResponse(BaseModel):
+    """Условие верификации с координатой в программе, формулой и результатом.
+
+    - id — идентификатор условия в дереве программы.
+    - kind — назначение проверки — вход, сохранение инварианта или выход.
+    - line — номер строки в исходной программе с единицы.
+    - formula — текстовое представление формулы.
+    - result — вариант ответа, определяемый полем status.
+    """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: str
     kind: VCKind
     line: int
     formula: str
+    # По status выбирается схема результата с моделью, причиной unknown или одним статусом.
     result: Annotated[Proved | Failed | Unknown, Field(discriminator="status")]
 
 
 class VerifyResponse(BaseModel):
+    """Ответ с общим статусом программы и подробностями каждой проверки.
+
+    - program — имя проверенной функции.
+    - status — итоговый статус проверки.
+    - checks — все условия с результатами в порядке отчёта.
+    """
+
     model_config = ConfigDict(from_attributes=True)
 
     program: str
@@ -36,12 +59,26 @@ class VerifyResponse(BaseModel):
 
 
 class SourceDiagnostic(BaseModel):
+    """Ошибка в тексте программы с номером строки и столбца для редактора.
+
+    - message — текст диагностики.
+    - line — строка ошибки с единицы.
+    - column — столбец ошибки с единицы.
+    """
+
     message: str
     line: int
     column: int
 
 
 class RequestValidationIssue(BaseModel):
+    """Описание ошибки в поле HTTP-запроса с путём до этого поля.
+
+    - type — код нарушения схемы запроса.
+    - loc — путь из имён полей и индексов.
+    - msg — описание нарушения.
+    """
+
     model_config = ConfigDict(extra="allow")
 
     type: str
@@ -53,16 +90,27 @@ Detail = TypeVar("Detail")
 
 
 class ErrorResponse(BaseModel, Generic[Detail]):
+    """Оболочка HTTP-ошибки с типом поля detail, заданным для конкретного ответа.
+
+    - detail — текст ошибки, диагностика исходника либо список ошибок запроса.
+    """
+
     detail: Detail
 
 
 def create_app(verifier: Verifier | None = None) -> FastAPI:
+    """Создаёт приложение с редактором и схемой API даже без подключённого верификатора.
+
+    :param verifier: Сервис проверки или None для работы только со схемой и интерфейсом.
+    :return: Настроенный экземпляр FastAPI с маршрутами API и редактора.
+    """
     app = FastAPI(title="Program Verifier")
 
     @app.post(
         "/api/verify",
         response_model=VerifyResponse,
         responses={
+            # Код 422 объединяет два источника ошибок — структуру запроса и текст программы.
             422: {
                 "model": ErrorResponse[SourceDiagnostic | list[RequestValidationIssue]],
                 "description": "Invalid source program or request body",
@@ -74,6 +122,12 @@ def create_app(verifier: Verifier | None = None) -> FastAPI:
         },
     )
     def verify(request: VerifyRequest) -> Report:
+        """Проверяет программу и возвращает отчёт по всем условиям верификации.
+
+        Параметр request содержит исходный текст и имя решателя.
+        Возвращает отчёт по схеме VerifyResponse. Ошибки исходного текста дают HTTP 422,
+        недоступность верификатора или решателя — HTTP 503.
+        """
         if verifier is None:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

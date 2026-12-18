@@ -10,7 +10,14 @@ from verifier.web import app
 
 
 class LocalServer(uvicorn.Server):
+    """Локальный сервер, который открывает редактор после успешного запуска."""
+
     async def startup(self, sockets: list[socket] | None = None) -> None:
+        """Дожидается готовности сервера и открывает браузер в отдельном потоке.
+
+        :param sockets: Заранее открытые сокеты Uvicorn или None для привязки по конфигурации.
+        :return: None после запуска и попытки открыть редактор при готовности сервера.
+        """
         await super().startup(sockets)
         if self.started:
             url = f"http://{self.config.host}:{self.config.port}/"

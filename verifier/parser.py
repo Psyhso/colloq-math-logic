@@ -14,6 +14,7 @@ from .syntax import (
 )
 
 
+# Длинные операторы проверяем первыми, иначе «<=» распадётся на «<» и «=».
 _TOKEN = re.compile(
     r"(?P<comment>//[^\r\n]*|\#[^\r\n]*)|(?P<newline>\r\n|\r|\n)|"
     r"(?P<space>[^\S\r\n]+)|(?P<number>[0-9]+)|(?P<name>[^\W\d]\w*)|"
@@ -43,16 +44,34 @@ _MAX_NESTING = 128
 
 @dataclass(frozen=True)
 class _Token:
+    """Лексема с координатами первого символа в исходной программе.
+
+    :param text: Текст лексемы, пустой для конца ввода.
+    :param kind: Имя группы регулярного выражения или eof.
+    :param line: Строка начала лексемы с единицы.
+    :param column: Столбец начала лексемы с единицы.
+    """
+
     text: str
     kind: str
     line: int
     column: int
 
     def error(self, message: str) -> SourceError:
+        """Привязывает сообщение к позиции этой лексемы.
+
+        :param message: Описание нарушения без префикса с координатами.
+        :return: Исключение SourceError с координатами лексемы.
+        """
         return SourceError(message, self.line, self.column)
 
 
 def _tokenize(source: str) -> Iterator[_Token]:
+    """Выдаёт значимые лексемы и маркер конца текста с учётом пропущенных символов.
+
+    :param source: Полный исходный текст функции.
+    :return: Итератор по лексемам с завершающим маркером eof.
+    """
     line = column = 1
     for match in _TOKEN.finditer(source):
         value = match.group()
@@ -69,16 +88,35 @@ def _tokenize(source: str) -> Iterator[_Token]:
 
 
 def _accepts(actual: Sort, expected: Sort) -> bool:
-    """При присваивании и передаче аргументов допускается расширение int до rat."""
+    """Проверяет совместимость типов при присваивании и передаче аргументов.
+
+    :param actual: Тип передаваемого значения.
+    :param expected: Тип целевой переменной или параметра.
+    :return: True при совпадении типов или разрешённом расширении int до rat.
+    """
     return actual == expected or (actual == Sort.INT and expected == Sort.RAT)
 
 
 def _check_depth(token: _Token, depth: int, construct: str) -> None:
+    """Сообщает о превышении глубины в точке разбора вложенной конструкции.
+
+    :param token: Лексема для привязки ошибки.
+    :param depth: Текущий уровень вложенности.
+    :param construct: Название проверяемой конструкции для диагностики.
+    :return: None при допустимой глубине.
+    :raises SourceError: Превышен допустимый уровень вложенности.
+    """
     if depth > _MAX_NESTING:
         raise token.error(f"{construct} nesting exceeds {_MAX_NESTING} levels")
 
 
 def _integer(token: _Token) -> int:
+    """Читает десятичную константу с ограничением длины по правилам языка.
+
+    :param token: Числовая лексема без знака.
+    :return: Целое значение прочитанной последовательности цифр.
+    :raises SourceError: Превышен лимит длины литерала.
+    """
     text = token.text
     if len(text) > _MAX_LITERAL_DIGITS:
         raise token.error(f"integer literal exceeds {_MAX_LITERAL_DIGITS} decimal digits")
@@ -94,6 +132,12 @@ class ProgramParser:
     """Строит AST и проверяет типы, видимость и инициализацию переменных."""
 
     def parse(self, source: str) -> Program:
+        """Разбирает одну программу и сообщает о переполнении стека как об ошибке исходника.
+
+        :param source: Исходный текст одной функции с контрактом.
+        :return: Дерево Program после проверки типов, видимости и инициализации.
+        :raises SourceError: Нарушены правила языка или ограничения на глубину.
+        """
         parser = _Parser(source)
         try:
             return parser.program()
@@ -102,35 +146,71 @@ class ProgramParser:
 
 
 class _Parser:
+    """Состояние разбора одной функции с текущей лексемой и таблицей объявлений."""
+
     def __init__(self, source: str) -> None:
+        """Начинает чтение с первой лексемы и пустой таблицы имён.
+
+        :param source: Текст, для которого создаётся поток лексем.
+        :return: None. Курсор установлен на первую лексему, таблица имён пуста.
+        """
         self.tokens = iter(_tokenize(source))
         self.token = next(self.tokens)
         self.symbols: dict[str, Sort] = {}
 
     def take(self) -> _Token:
+        """Возвращает текущую лексему и сдвигает курсор, если текст ещё не закончился.
+
+        Без аргументов.
+
+        :return: Лексема до сдвига курсора. Повторные вызовы в конце текста дают eof.
+        """
         token = self.token
         if token.kind != "eof":
             self.token = next(self.tokens)
         return token
 
     def accept(self, text: str) -> bool:
+        """Продвигает курсор при совпадении и возвращает признак успеха.
+
+        :param text: Ожидаемое написание необязательной лексемы.
+        :return: True при совпадении, иначе False без изменения позиции.
+        """
         if self.token.text == text:
             self.take()
             return True
         return False
 
     def expect(self, text: str) -> _Token:
+        """Читает обязательную лексему или указывает позицию несовпадения.
+
+        :param text: Текст обязательной лексемы.
+        :return: Прочитанная лексема с исходными координатами.
+        :raises SourceError: Текущая лексема отличается от ожидаемой.
+        """
         if self.token.text != text:
             raise self.token.error(f"expected {text!r}")
         return self.take()
 
     def identifier(self) -> _Token:
+        """Читает имя переменной или функции, исключая зарезервированные слова.
+
+        Без аргументов.
+
+        :return: Лексема с допустимым именем пользователя.
+        """
         token = self.take()
         if token.kind != "name" or token.text in _RESERVED:
             raise token.error("expected an identifier")
         return token
 
     def declaration(self) -> tuple[_Token, VarDecl]:
+        """Разбирает пару «имя и тип» и сохраняет позицию имени для диагностики.
+
+        Без аргументов.
+
+        :return: Пара из лексемы имени и описания переменной VarDecl.
+        """
         name = self.identifier()
         self.expect(":")
         token = self.take()
@@ -141,6 +221,12 @@ class _Parser:
         return name, VarDecl(name.text, sort)
 
     def declarations(self) -> tuple[VarDecl, ...]:
+        """Регистрирует список объявлений в скобках и отклоняет повторные имена.
+
+        Без аргументов.
+
+        :return: Кортеж объявлений в исходном порядке или пустой кортеж для ().
+        """
         self.expect("(")
         if self.accept(")"):
             return ()
@@ -156,6 +242,12 @@ class _Parser:
                 return tuple(declarations)
 
     def program(self) -> Program:
+        """Собирает заголовок, контракт и тело функции и проверяет присваивание выходов.
+
+        Без аргументов.
+
+        :return: Дерево всей функции после проверки конца ввода и всех выходов.
+        """
         start = self.expect("function")
         name = self.identifier().text
         inputs = self.declarations()
@@ -179,13 +271,21 @@ class _Parser:
         return Program(name, inputs, outputs, locals_, requires, ensures, body, start.line)
 
     def block(self, initialized: set[str], readonly: set[str], depth: int = 0) -> Block:
-        """Разбирает блок и обновляет множество гарантированно инициализированных переменных."""
+        """Разбирает блок и обновляет множество гарантированно инициализированных переменных.
+
+        :param initialized: Имена с заданным значением. Множество обновляется по итогам блока.
+        :param readonly: Имена, которым запрещено присваивать значения.
+        :param depth: Уровень вложенности блока, начиная с нуля.
+        :return: Кортеж команд в исходном порядке.
+        """
         _check_depth(self.token, depth, "block")
         inner_depth = depth + 1
         self.expect("{")
         statements = []
         while not self.accept("}"):
             token = self.token
+            # Читать можно только уже заданные значения. Для записи доступны и другие
+            # объявленные переменные, кроме входных параметров.
             scope = {name: self.symbols[name] for name in initialized}
             line = token.line
             if self.accept("if"):
@@ -232,6 +332,12 @@ class _Parser:
         return tuple(statements)
 
     def boolean(self, scope: dict[str, Sort], specification: bool = True) -> Expr:
+        """Проверяет, что условие или формула контракта имеет логический тип.
+
+        :param scope: Доступные имена и их типы в данной точке программы.
+        :param specification: Разрешены ли кванторы в текущем выражении.
+        :return: Выражение типа bool для контракта, ветвления или цикла.
+        """
         start = self.token
         value, sort, _ = self.expression(scope, specification)
         if sort != Sort.BOOL:
@@ -242,9 +348,17 @@ class _Parser:
         self, scope: dict[str, Sort], specification: bool, minimum: int = 1,
         *, nesting: int = 0,
     ) -> tuple[Expr, Sort, int]:
-        """Возвращает узел выражения, его тип и глубину поддерева."""
+        """Разбирает выражение с учётом приоритета и ассоциативности операторов.
+
+        :param scope: Доступные имена и их типы в данной точке программы.
+        :param specification: Разрешены ли кванторы в текущем выражении.
+        :param minimum: Нижняя граница приоритета операторов на этом уровне.
+        :param nesting: Глубина вложенности при входе в разбор выражения.
+        :return: Тройка из корня поддерева, типа результата и глубины дерева.
+        """
         left, left_sort, depth = self.prefix(scope, specification, nesting)
         compared = False
+        # Операторы с приоритетом ниже minimum обрабатывает вызывающий уровень разбора.
         while (priority := _PRECEDENCE.get(self.token.text, 0)) >= minimum:
             token = self.take()
             operator = token.text
@@ -267,6 +381,13 @@ class _Parser:
     def prefix(
         self, scope: dict[str, Sort], specification: bool, nesting: int,
     ) -> tuple[Expr, Sort, int]:
+        """Разбирает начало выражения, включая унарные операции, вызовы и кванторы.
+
+        :param scope: Доступные имена и их типы в данной точке программы.
+        :param specification: Разрешены ли кванторы в текущем выражении.
+        :param nesting: Глубина вложенности при входе в разбор выражения.
+        :return: Начальный операнд, его тип и глубина до разбора бинарных операций.
+        """
         _check_depth(self.token, nesting, "expression")
         inner_nesting = nesting + 1
         token = self.take()
@@ -323,6 +444,14 @@ class _Parser:
     def call(
         self, token: _Token, scope: dict[str, Sort], specification: bool, nesting: int,
     ) -> tuple[Expr, Sort, int]:
+        """Проверяет количество и типы аргументов встроенной функции по её сигнатуре.
+
+        :param token: Лексема имени встроенной функции.
+        :param scope: Доступные имена и их типы в данной точке программы.
+        :param specification: Разрешены ли кванторы в текущем выражении.
+        :param nesting: Глубина вложенности при входе в разбор выражения.
+        :return: Узел Call, тип результата и глубина поддерева вызова.
+        """
         expected_sorts, result = _SIGNATURES[token.text]
         self.expect("(")
         args = []
@@ -349,6 +478,14 @@ class _Parser:
 
     @staticmethod
     def binary_sort(token: _Token, left: Sort, right: Sort) -> Sort:
+        """Определяет тип результата бинарной операции или отклоняет сочетание типов.
+
+        :param token: Лексема оператора с позицией для диагностики.
+        :param left: Тип левого операнда.
+        :param right: Тип правого операнда.
+        :return: Тип результата с учётом правил числового расширения.
+        :raises SourceError: Операция не определена для этих типов.
+        """
         operator = token.text
         operands = {left, right}
         numeric = operands <= _NUMERIC
@@ -360,6 +497,7 @@ class _Parser:
             return Sort.BOOL
         if operator in {"div", "%"} and operands == {Sort.INT}:
             return Sort.INT
+        # Обычное деление даёт rat даже для двух целых. Целое частное записывают через div.
         if operator in {"+", "-", "*", "/"} and numeric:
             return Sort.RAT if Sort.RAT in operands or operator == "/" else Sort.INT
         raise token.error(f"operator {operator!r} does not accept {left} and {right}")

@@ -27,6 +27,12 @@ ZERO = Literal(0)
 
 
 def _same_small_expression(left: Expr, right: Expr) -> bool:
+    """Распознаёт общий узел или структурно равные простые выражения.
+
+    :param left: Первое подвыражение.
+    :param right: Второе подвыражение.
+    :return: True при обнаруженном совпадении. Разные крупные узлы не сравниваются по структуре.
+    """
     # Большие формулы сравниваем по ссылке, чтобы не обходить общие поддеревья многократно.
     return left is right or (
         (
@@ -40,6 +46,11 @@ def _same_small_expression(left: Expr, right: Expr) -> bool:
 
 
 def negate(expr: Expr) -> Expr:
+    """Строит отрицание, сразу упрощая константы и двойное отрицание.
+
+    :param expr: Булево выражение.
+    :return: Упрощённое логическое отрицание.
+    """
     if expr == TRUE:
         return FALSE
     if expr == FALSE:
@@ -50,6 +61,12 @@ def negate(expr: Expr) -> Expr:
 
 
 def conjoin(left: Expr, right: Expr) -> Expr:
+    """Объединяет требования через «и», упрощая константы и повторы.
+
+    :param left: Первое требование.
+    :param right: Второе требование.
+    :return: Упрощённая конъюнкция обоих предикатов.
+    """
     if left == FALSE or right == FALSE:
         return FALSE
     if left == TRUE:
@@ -60,6 +77,12 @@ def conjoin(left: Expr, right: Expr) -> Expr:
 
 
 def implies(left: Expr, right: Expr) -> Expr:
+    """Строит импликацию и упрощает случаи с известным значением посылки или вывода.
+
+    :param left: Посылка импликации.
+    :param right: Следствие импликации.
+    :return: Формула, эквивалентная left → right.
+    """
     if left == FALSE or right == TRUE or _same_small_expression(left, right):
         return TRUE
     if left == TRUE:
@@ -70,16 +93,30 @@ def implies(left: Expr, right: Expr) -> Expr:
 
 
 def defined(expr: Expr) -> Expr:
-    """Строит условие определённости выражения, например d ≠ 0 для x div d."""
+    """Строит условие определённости выражения, например d ≠ 0 для x div d.
+
+    :param expr: Выражение исходного языка, в том числе частично определённое.
+    :return: Предикат допустимости всех операций, выполняемых при вычислении expr.
+    """
     cache: dict[int, Expr] = {}
 
     def visit(node: Expr) -> Expr:
+        """Вычисляет условие определённости один раз для каждого общего узла.
+
+        :param node: Узел исходного выражения.
+        :return: Сохранённое или заново вычисленное условие определённости узла.
+        """
         key = id(node)
         if key not in cache:
             cache[key] = condition(node)
         return cache[key]
 
     def condition(node: Expr) -> Expr:
+        """Собирает требования к операндам с учётом правил вычисления конкретной операции.
+
+        :param node: Операция или лист дерева выражения.
+        :return: Предикат определённости узла с учётом короткого замыкания.
+        """
         match node:
             case Var() | Literal():
                 return TRUE
@@ -119,6 +156,7 @@ def defined(expr: Expr) -> Expr:
                         else Binary("<=", ZERO, length)
                     )
                     return conjoin(args_defined, length_valid)
+                # Чтение за границей даёт ноль. Для записи обязательно 0 ≤ index < len(poly).
                 if name == "set_coeff":
                     polynomial, index, _ = args
                     lower_bound = (
@@ -135,11 +173,23 @@ def defined(expr: Expr) -> Expr:
 
 
 def checked(expr: Expr) -> Expr:
-    """Предикат должен быть и определён, и истинен."""
+    """Предикат должен быть и определён, и истинен.
+
+    :param expr: Булев предикат, который требуется проверить.
+    :return: Конъюнкция условия определённости и самого предиката.
+    """
     return conjoin(defined(expr), expr)
 
 
 def branch(condition: Expr, then_pre: Expr, else_pre: Expr) -> Expr:
+    """Объединяет предусловия ветвей и требует определённости условия выбора.
+
+    :param condition: Условие выбора ветви.
+    :param then_pre: Предусловие ветви then.
+    :param else_pre: Предусловие ветви else.
+    :return: Предусловие ветвления с проверкой определённости условия выбора.
+    """
+    # Даже при одинаковом результате обеих ветвей программа вычисляет условие.
     if _same_small_expression(then_pre, else_pre):
         return conjoin(defined(condition), then_pre)
     paths = conjoin(implies(condition, then_pre), implies(negate(condition), else_pre))
@@ -147,10 +197,21 @@ def branch(condition: Expr, then_pre: Expr, else_pre: Expr) -> Expr:
 
 
 def substitute(expr: Expr, variable: str, value: Expr) -> Expr:
-    """Заменяет свободные вхождения переменной без захвата имён кванторами."""
+    """Заменяет свободные вхождения переменной без захвата имён кванторами.
+
+    :param expr: Выражение, в котором выполняется подстановка.
+    :param variable: Имя заменяемой переменной.
+    :param value: Выражение, подставляемое вместо её свободных вхождений.
+    :return: Дерево после подстановки с сохранением областей видимости.
+    """
     names: dict[int, tuple[frozenset[str], frozenset[str]]] = {}
 
     def name_sets(node: Expr) -> tuple[frozenset[str], frozenset[str]]:
+        """Возвращает свободные имена для подстановки и все занятые имена для переименования.
+
+        :param node: Корень анализируемого поддерева.
+        :return: Пара множеств имён — свободные вхождения и все использованные имена.
+        """
         key = id(node)
         if key in names:
             return names[key]
@@ -167,6 +228,7 @@ def substitute(expr: Expr, variable: str, value: Expr) -> Expr:
                 free, used = left_free | right_free, left_used | right_used
             case Quantified(variable=binder, body=body):
                 body_free, body_used = name_sets(body)
+                # Связанное имя исчезает из свободных, но его нельзя выбирать как новое имя.
                 free, used = body_free - {binder.name}, body_used | {binder.name}
             case Call(args=args):
                 arg_sets = [name_sets(arg) for arg in args]
@@ -183,12 +245,23 @@ def substitute(expr: Expr, variable: str, value: Expr) -> Expr:
     cache: dict[int, Expr] = {}
 
     def visit(node: Expr) -> Expr:
+        """Переиспользует готовое поддерево, если подстановка в нём уже выполнена или не нужна.
+
+        :param node: Поддерево исходного выражения.
+        :return: Результат подстановки для узла из локального кеша или после его обновления.
+        """
         key = id(node)
         if key not in cache:
+            # Поддеревья без свободных вхождений переменной сохраняем без копирования.
             cache[key] = replace(node) if variable in name_sets(node)[0] else node
         return cache[key]
 
     def replace(node: Expr) -> Expr:
+        """Перестраивает узел и переименовывает конфликтующие переменные кванторов.
+
+        :param node: Узел со свободным вхождением заменяемой переменной.
+        :return: Новое поддерево без захвата свободных имён подставляемого выражения.
+        """
         match node:
             case Var():
                 return value
@@ -225,15 +298,33 @@ class WP:
     """
 
     def pre(self, block: Block, post: Expr) -> Expr:
+        """Добавляет к постусловию требование определённости и переносит его ко входу в блок.
+
+        :param block: Упорядоченная последовательность команд.
+        :param post: Постусловие на выходе из блока.
+        :return: Предусловие блока, учитывающее определённость post.
+        """
         return self.pre_checked(block, checked(post))
 
     def pre_checked(self, block: Block, checked_post: Expr) -> Expr:
+        """Обходит команды с конца, если проверка определённости уже включена в формулу.
+
+        :param block: Упорядоченная последовательность команд.
+        :param checked_post: Постусловие, уже включающее требование определённости.
+        :return: Формула, которую нужно обеспечить перед первой командой.
+        """
         # По правилу композиции WP(S₁ S₂, Q) = WP(S₁, WP(S₂, Q)).
         for statement in reversed(block):
             checked_post = self.step(statement, checked_post)
         return checked_post
 
     def step(self, statement: Stmt, checked_post: Expr) -> Expr:
+        """Переносит требования к состоянию после команды на состояние перед ней.
+
+        :param statement: Команда исходного языка.
+        :param checked_post: Требование к состоянию после команды с учётом определённости.
+        :return: Предусловие команды с учётом возможных путей выполнения.
+        """
         match statement:
             case Skip():
                 return checked_post
@@ -241,8 +332,10 @@ class WP:
                 # WP(x := e, Q) = defined(e) ∧ Q[x ← e], даже если x не входит в Q.
                 return conjoin(defined(value), substitute(checked_post, target, value))
             case Assert(condition):
+                # Ложный assert нарушает требование в текущей точке.
                 return conjoin(checked(condition), checked_post)
             case Assume(condition):
+                # Ложный assume исключает путь. Само условие всё равно должно быть определено.
                 return conjoin(defined(condition), implies(condition, checked_post))
             case If(condition, then_body, else_body):
                 return branch(
@@ -251,5 +344,6 @@ class WP:
                     self.pre_checked(else_body, checked_post),
                 )
             case While(invariant=invariant):
+                # Генератор VC отдельно проверяет сохранение инварианта и выход из цикла.
                 return checked(invariant)
         raise TypeError(f"Unsupported statement {statement!r}")

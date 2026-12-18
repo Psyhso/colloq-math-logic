@@ -1,20 +1,20 @@
-function derivative(p: poly, k: int) returns (dp: poly)
+function derivative(p: poly, k: int) returns (dp: poly)  // Тест нарушения правила дифференцирования.
 locals (i: int)  // k — произвольная степень, i — текущая.
-requires len(p) >= 1
+requires len(p) >= 1  // p — входной многочлен, dp — его производная.
 ensures (len(p) == 1 -> len(dp) == 1 and coeff(dp, 0) == 0)
     and (len(p) > 1 -> len(dp) == len(p) - 1)
     and (1 <= k and k < len(p) -> coeff(dp, k - 1) == k * coeff(p, k))
 {
   if len(p) == 1 {
-    dp := zero_poly(1);
+    dp := zero_poly(1);  // Производная константы представлена одним нулевым коэффициентом.
   } else {
     dp := zero_poly(len(p) - 1);
-    i := 1;
+    i := 1;  // Свободный член исчезает, поэтому начинаем со степени 1.
     while i < len(p)  // Степени 1…i−1 уже обработаны.
     invariant 1 <= i and i <= len(p) and len(p) > 1 and len(dp) == len(p) - 1
       and (1 <= k and k < i -> coeff(dp, k - 1) == k * coeff(p, k))
     {
-      dp := set_coeff(dp, i - 1, coeff(p, i));
+      dp := set_coeff(dp, i - 1, coeff(p, i));  // Без множителя i инвариант может нарушиться при i > 1.
       i := i + 1;
     }
   }
