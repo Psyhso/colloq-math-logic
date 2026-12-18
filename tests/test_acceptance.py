@@ -14,6 +14,14 @@ from verifier.web import create_app
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 CASES = json.loads((EXAMPLES / "cases.json").read_text(encoding="utf-8"))
+LOOP_CHECKS = {
+    "gcd_ok.vfy": ("body/7", None),
+    "gcd_bug.vfy": ("body/7", "exit"),
+    "derivative_ok.vfy": ("body/1/else/3", None),
+    "derivative_bug.vfy": ("body/1/else/3", "preservation"),
+    "simplify_ok.vfy": ("body/6", None),
+    "simplify_bug.vfy": ("body/6", "exit"),
+}
 _OPERATIONS = {
     "+": operator.add,
     "-": operator.sub,
@@ -137,6 +145,13 @@ def test_manifest_examples(case, verifier, client):
     assert report["program"] == program.name
     assert report["status"] == case["expected"]
     assert [check["id"] for check in report["checks"]] == [condition.id for condition in conditions]
+    if case["file"] in LOOP_CHECKS:
+        path, failed_kind = LOOP_CHECKS[case["file"]]
+        assert [(c["id"], c["kind"], c["result"]["status"]) for c in report["checks"]] == [
+            ("entry", "entry", "proved"),
+            (f"{path}/preservation", "preservation", "failed" if failed_kind == "preservation" else "proved"),
+            (f"{path}/exit", "exit", "failed" if failed_kind == "exit" else "proved"),
+        ]
     for condition, check in zip(conditions, report["checks"], strict=True):
         assert check["kind"] == condition.kind
         assert check["line"] == condition.line
@@ -162,6 +177,42 @@ def test_manifest_examples(case, verifier, client):
         execute(program.body, state)
         assert {name: state[name] for name in case["output"]} == decode_model(case["output"])
         assert evaluate(program.ensures, state) is (case["expected"] == "proved")
+
+
+@pytest.mark.parametrize("a,b,expected", [(0, 5, 5), (5, 0, 5), (48, 18, 6), (0, 0, None)])
+def test_gcd(verifier, a, b, expected):
+    program = verifier.parser.parse((EXAMPLES / "gcd_ok.vfy").read_text(encoding="utf-8"))
+    state = {"a": a, "b": b}
+    if expected is None:
+        assert evaluate(program.requires, state) is False
+        return
+    assert evaluate(program.requires, state) is True
+    execute(program.body, state)
+    assert state["g"] == expected
+    assert abs(a * state["t"] - b * state["v"]) == expected
+    assert evaluate(program.ensures, state) is True
+
+
+@pytest.mark.parametrize("p,expected", [([5], [0]), ([5, 3, 2, 0, 4], [3, 4, 0, 16])])
+def test_derivative(verifier, p, expected):
+    program = verifier.parser.parse((EXAMPLES / "derivative_ok.vfy").read_text(encoding="utf-8"))
+    for k in range(len(p)):
+        state = decode_model({"p": p, "k": k})
+        assert evaluate(program.requires, state) is True
+        execute(program.body, state)
+        assert state["dp"] == expected
+        assert evaluate(program.ensures, state) is True
+
+
+@pytest.mark.parametrize("num,den,expected", [(0, 5, (0, 1)), (-42, 63, (-2, 3))])
+def test_simplify(verifier, num, den, expected):
+    program = verifier.parser.parse((EXAMPLES / "simplify_ok.vfy").read_text(encoding="utf-8"))
+    state = {"num": num, "den": den}
+    assert evaluate(program.requires, state) is True
+    execute(program.body, state)
+    assert (state["n"], state["d"]) == expected
+    assert abs(state["n"] * state["t"] - state["d"] * state["v"]) == 1
+    assert evaluate(program.ensures, state) is True
 
 
 def test_weak_invariant_reports_exit_state(verifier):
