@@ -1,4 +1,4 @@
-"""Prove verification conditions with Z3 and decode exact countermodels."""
+"""Проверка условий верификации в Z3 и восстановление точных контрмоделей."""
 
 from dataclasses import dataclass
 from sys import get_int_max_str_digits
@@ -32,6 +32,8 @@ class _Term:
 
 
 class _Translation:
+    """Переводит формулу в Z3 и собирает имена свободных переменных для контрмодели."""
+
     def __init__(self, z3, context):
         self.z3 = z3
         self.context = context
@@ -64,9 +66,9 @@ class _Translation:
             return left == right
         z3 = self.z3
         index = z3.FreshConst(self.sorts[Sort.INT], prefix="degree")
-        # The backing arrays are unconstrained outside the polynomial's length.
-        # Fixed lengths are finite and independent of bound rationals, so this
-        # guard gives a finite conjunction even inside a rational quantifier.
+        # За пределами длины полинома массив может содержать любые значения.
+        # Длина не зависит от связанных рациональных переменных, поэтому даже
+        # под квантором по ℚ сравниваем конечное число коэффициентов.
         return z3.And(
             left.length == right.length,
             z3.ForAll(
@@ -165,6 +167,7 @@ class _Translation:
         raise _Unsupported("unrecognized built-in")
 
     def model_value(self, model, sort: Sort, value) -> ModelValue:
+        """Восстанавливает значение исходного языка без округления дробей."""
         z3 = self.z3
         if sort == Sort.POLY:
             length = self.model_value(model, Sort.INT, value.length)
@@ -192,6 +195,7 @@ class Z3Solver:
         self.timeout_ms = timeout_ms
 
     def check(self, vc: VerificationCondition) -> SolverResult:
+        """Ищет значения свободных переменных, при которых условие ложно."""
         try:
             import z3
         except (ImportError, OSError):
@@ -205,9 +209,9 @@ class Z3Solver:
                 for decl in vc.symbols
             }
             formula = translator.expression(vc.formula, names).value
-            # Linear rational quantification is equivalent over R and Q for
-            # fixed rational parameters. Integer binders can express relations
-            # such as membership in Q and invalidate that equivalence.
+            # При фиксированных рациональных параметрах кванторы в линейной
+            # арифметике дают одинаковый ответ над ℚ и ℝ. Кванторы по целым
+            # позволяют выразить принадлежность ℚ и нарушить эту эквивалентность.
             if translator.int_quantifier and translator.rat_quantifier:
                 return Unknown("mixed integer and rational quantifiers are unsupported")
 
@@ -217,6 +221,7 @@ class Z3Solver:
                 term = names[name]
                 if isinstance(term.value, _Polynomial):
                     solver.add(term.value.length >= 0)
+            # UNSAT для отрицания доказывает условие даже при замене ℚ на ℝ.
             solver.add(z3.Not(formula))
             result = solver.check()
             if result == z3.unsat:
@@ -225,8 +230,8 @@ class Z3Solver:
                 return Unknown(solver.reason_unknown())
 
             model = solver.model()
-            # Unsatisfiability over an enlarged domain suffices for validity.
-            # A countermodel must additionally decode to values in Q.
+            # При SAT модель над ℝ годится как контрпример, только если все
+            # значения типа rat можно точно представить в ℚ.
             return Failed(
                 {
                     decl.name: translator.model_value(model, decl.sort, names[decl.name].value)

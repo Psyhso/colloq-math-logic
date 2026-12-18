@@ -1,4 +1,4 @@
-"""Start the local editor and open it once Uvicorn is listening."""
+"""Открывает редактор в браузере после запуска локального сервера."""
 
 import asyncio
 import webbrowser

@@ -1,4 +1,4 @@
-"""Immutable abstract syntax and the source parser interface."""
+"""Неизменяемые узлы абстрактного синтаксического дерева (AST) и интерфейс парсера."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class Literal:
     sort: Sort = field(init=False)
 
     def __post_init__(self) -> None:
-        # Python compares True, 1 and Fraction(1, 1) as equal.
+        # Python считает True, 1 и Fraction(1, 1) равными. Поле sort различает их в AST.
         sorts = {bool: Sort.BOOL, int: Sort.INT, Fraction: Sort.RAT}
         object.__setattr__(self, "sort", sorts[type(self.value)])
 
@@ -120,6 +120,8 @@ Block: TypeAlias = tuple[Stmt, ...]
 
 @dataclass(frozen=True)
 class Program:
+    """Корень AST одной функции с объявлениями, контрактом и телом."""
+
     name: str
     inputs: tuple[VarDecl, ...]
     outputs: tuple[VarDecl, ...]
@@ -135,7 +137,7 @@ class Program:
 
 
 class SourceError(ValueError):
-    """A source diagnostic with one-based line and column numbers."""
+    """Ошибка в исходном тексте с нумерацией строк и столбцов от единицы."""
 
     def __init__(self, message: str, line: int, column: int) -> None:
         self.message = message
@@ -145,8 +147,6 @@ class SourceError(ValueError):
 
 
 class Parser(Protocol):
-    """Parse and statically validate a source program."""
-
     def parse(self, source: str) -> Program:
-        """Return a validated program or raise SourceError."""
+        """Возвращает проверенную программу или сообщает об ошибке через SourceError."""
         ...

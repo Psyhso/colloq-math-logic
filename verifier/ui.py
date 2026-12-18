@@ -1,4 +1,4 @@
-"""Browser interface for submitting annotated programs."""
+"""Веб-редактор и библиотека примеров."""
 
 import json
 from pathlib import Path
@@ -23,6 +23,7 @@ def install_ui(app: FastAPI) -> None:
 
     @app.get("/api/examples", include_in_schema=False)
     def examples() -> list[dict[str, str | dict[str, ModelValue]]]:
+        # Контрольный запуск берём из манифеста. Модель Z3 приходит отдельно из /api/verify.
         cases = json.loads((EXAMPLES / "cases.json").read_text(encoding="utf-8"))
         return [
             {

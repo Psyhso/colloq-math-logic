@@ -10,11 +10,11 @@ ensures g > 0 and a % g == 0 and b % g == 0
   v := 0;
   s := 0;
   t := 1;
-  while y != 0
+  while y != 0  // Шаг Евклида сохраняет НОД(x, y).
   invariant a >= 0 and b >= 0 and x >= 0 and y >= 0 and (x > 0 or y > 0)
     and a == x * u + y * v and b == x * s + y * t
     and (u * t - s * v == 1 or u * t - s * v == -1)
-  {
+  {  // По инварианту a·t − b·v = x·(u·t − s·v) = ±x.
     q := x div y;
     r := x % y;
     x := y;

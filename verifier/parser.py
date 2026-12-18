@@ -1,4 +1,4 @@
-"""Parse and statically validate the verifier's source language."""
+"""Синтаксический разбор и статическая проверка программ верификатора."""
 
 from __future__ import annotations
 
@@ -69,6 +69,7 @@ def _tokenize(source: str) -> Iterator[_Token]:
 
 
 def _accepts(actual: Sort, expected: Sort) -> bool:
+    """При присваивании и передаче аргументов допускается расширение int до rat."""
     return actual == expected or (actual == Sort.INT and expected == Sort.RAT)
 
 
@@ -81,7 +82,7 @@ def _integer(token: _Token) -> int:
     text = token.text
     if len(text) > _MAX_LITERAL_DIGITS:
         raise token.error(f"integer literal exceeds {_MAX_LITERAL_DIGITS} decimal digits")
-    # Convert bounded chunks to avoid Python's decimal conversion limit.
+    # Читаем по частям, чтобы не зависеть от лимита Python на число цифр для int().
     result = 0
     for start in range(0, len(text), 500):
         part = text[start:start + 500]
@@ -90,7 +91,7 @@ def _integer(token: _Token) -> int:
 
 
 class ProgramParser:
-    """Return a validated Program or raise a source diagnostic."""
+    """Строит AST и проверяет типы, видимость и инициализацию переменных."""
 
     def parse(self, source: str) -> Program:
         parser = _Parser(source)
@@ -161,6 +162,7 @@ class _Parser:
         self.expect("returns")
         outputs = self.declarations()
         locals_ = self.declarations() if self.accept("locals") else ()
+        # Предусловие видит только входы, постусловие — ещё и выходы.
         input_scope = {declaration.name: declaration.sort for declaration in inputs}
         output_scope = input_scope | {declaration.name: declaration.sort for declaration in outputs}
         self.expect("requires")
@@ -177,6 +179,7 @@ class _Parser:
         return Program(name, inputs, outputs, locals_, requires, ensures, body, start.line)
 
     def block(self, initialized: set[str], readonly: set[str], depth: int = 0) -> Block:
+        """Разбирает блок и обновляет множество гарантированно инициализированных переменных."""
         _check_depth(self.token, depth, "block")
         inner_depth = depth + 1
         self.expect("{")
@@ -193,12 +196,14 @@ class _Parser:
                 else_body = ()
                 if self.accept("else"):
                     else_body = self.block(else_initialized, readonly, inner_depth)
+                # После if значение должно быть определено на обоих путях.
                 initialized.update(then_initialized & else_initialized)
                 statements.append(If(condition, then_body, else_body, line))
             elif self.accept("while"):
                 condition = self.boolean(scope, specification=False)
                 self.expect("invariant")
                 invariant = self.boolean(scope)
+                # Цикл может не выполниться ни разу, поэтому проверяем тело на копии множества.
                 body = self.block(initialized.copy(), readonly, inner_depth)
                 statements.append(While(condition, invariant, body, line))
             elif self.accept("assert"):
@@ -237,6 +242,7 @@ class _Parser:
         self, scope: dict[str, Sort], specification: bool, minimum: int = 1,
         *, nesting: int = 0,
     ) -> tuple[Expr, Sort, int]:
+        """Возвращает узел выражения, его тип и глубину поддерева."""
         left, left_sort, depth = self.prefix(scope, specification, nesting)
         compared = False
         while (priority := _PRECEDENCE.get(self.token.text, 0)) >= minimum:
@@ -246,10 +252,12 @@ class _Parser:
                 if compared:
                     raise token.error("write chained comparisons using 'and'")
                 compared = True
+            # Только импликация группируется справа, как в a -> (b -> c).
             right, right_sort, right_depth = self.expression(
                 scope, specification, priority if operator == "->" else priority + 1,
                 nesting=nesting + 1,
             )
+            # Длинная цепочка сложений углубляет дерево даже при малой глубине рекурсии.
             depth = max(depth, right_depth) + 1
             _check_depth(token, depth, "expression")
             left_sort = self.binary_sort(token, left_sort, right_sort)
@@ -287,6 +295,7 @@ class _Parser:
                 raise name.error("quantifier variable must have type bool, int, or rat")
             self.expect(".")
             start = self.token
+            # Связанное имя затеняет внешнее только в теле квантора.
             body, sort, depth = self.expression(
                 scope | {declaration.name: declaration.sort},
                 specification,

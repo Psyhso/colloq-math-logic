@@ -3,7 +3,7 @@ locals (x: int, y: int, q: int, r: int, tmp: int, u: int, s: int)
 requires den > 0
 ensures d > 0 and d <= den and n * den == num * d
   and (n * t - d * v == 1 or n * t - d * v == -1)
-{
+{  // Любой общий делитель n и d делит n·t − d·v = ±1.
   if num < 0 {
     x := -num;
     u := -1;
@@ -15,7 +15,7 @@ ensures d > 0 and d <= den and n * den == num * d
   v := 0;
   s := 0;
   t := 1;
-  while y != 0
+  while y != 0  // Алгоритм Евклида находит НОД(|num|, den).
   invariant x >= 0 and y >= 0 and den > 0
     and num == x * u + y * v and den == x * s + y * t
     and (u * t - s * v == 1 or u * t - s * v == -1)

@@ -1,4 +1,4 @@
-"""Generate the entry and local loop verification conditions."""
+"""Условия верификации (VC) для входа в программу и каждого цикла."""
 
 from __future__ import annotations
 
@@ -20,10 +20,11 @@ class ConditionGenerator:
         def public_step(stmt: Stmt, post: Expr) -> Expr:
             return self._wp.pre((stmt,), post)
 
-        # The built-in WP can prepend a statement to an already checked formula.
+        # Встроенный step учитывает, что post уже содержит условие определённости.
         step: Callable[[Stmt, Expr], Expr] = getattr(self._wp, "step", public_step)
 
         def pre_block(block: Block, post: Expr, path: str) -> Expr:
+            """При обратном обходе post задаёт требования к состоянию после команды."""
             for index in range(len(block) - 1, -1, -1):
                 stmt = block[index]
                 stmt_path = f"{path}/{index + 1}"
@@ -34,8 +35,10 @@ class ConditionGenerator:
                 elif isinstance(stmt, While):
                     invariant = self._wp.pre((), stmt.invariant)
                     body_pre = pre_block(stmt.body, invariant, f"{stmt_path}/body")
+                    # При выходе из цикла инвариант и ложность условия должны влечь post.
                     exit_guard = self._wp.pre((), negate(stmt.condition))
                     exit_formula = implies(conjoin(invariant, exit_guard), post)
+                    # Сохранение требует I ⇒ defined(b) и (I ∧ b) ⇒ WP(тело, I).
                     preservation = implies(
                         invariant,
                         conjoin(defined(stmt.condition), implies(stmt.condition, body_pre)),
@@ -54,6 +57,7 @@ class ConditionGenerator:
                             symbols,
                         )
                     )
+                    # Код перед циклом должен установить инвариант к первой проверке условия.
                     post = invariant
                 else:
                     post = step(stmt, post)
@@ -61,6 +65,7 @@ class ConditionGenerator:
 
         requires = self._wp.pre((), program.requires)
         ensures = self._wp.pre((), program.ensures)
+        # Вход в программу проверяем импликацией requires ⇒ WP(тело, ensures).
         entry = VerificationCondition(
             "entry",
             VCKind.ENTRY,
@@ -68,5 +73,5 @@ class ConditionGenerator:
             implies(requires, pre_block(program.body, ensures, "body")),
             symbols,
         )
-        # Backward traversal also visits branches and emits obligations in reverse order.
+        # Возвращаем условия в порядке исходного кода после обратного обхода ветвей.
         return (entry, *reversed(loop_conditions))

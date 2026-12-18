@@ -1,4 +1,4 @@
-"""Assembly of the program verifier."""
+"""Сборка верификатора из парсера, генератора условий и двух решателей."""
 
 from .dpll import DPLLSolver
 from .parser import ProgramParser

@@ -1,4 +1,4 @@
-"""Shared interfaces for weakest preconditions and verification conditions."""
+"""Интерфейсы построения предусловий и проверки частичной корректности."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ class VCKind(StrEnum):
 
 @dataclass(frozen=True)
 class VerificationCondition:
+    """Формула, которую нужно доказать при всех значениях свободных переменных."""
+
     id: str
     kind: VCKind
     line: int
@@ -29,14 +31,14 @@ ModelValue: TypeAlias = str | bool | int | list[str]
 
 @dataclass(frozen=True)
 class Proved:
-    """The verification condition is valid."""
+    """Формула общезначима, её отрицание невыполнимо."""
 
     status: Literal["proved"] = field(init=False, default="proved")
 
 
 @dataclass(frozen=True)
 class Failed:
-    """A model of the negated verification condition."""
+    """Контрмодель опровергает формулу. Для цикла такое состояние может быть недостижимо."""
 
     model: dict[str, ModelValue]
     status: Literal["failed"] = field(init=False, default="failed")
@@ -44,7 +46,7 @@ class Failed:
 
 @dataclass(frozen=True)
 class Unknown:
-    """The solver could not determine validity in its supported fragment."""
+    """Доказательства и контрмодели нет, причина указана в reason."""
 
     reason: str
     status: Literal["unknown"] = field(init=False, default="unknown")
@@ -55,17 +57,17 @@ SolverResult: TypeAlias = Proved | Failed | Unknown
 
 class WeakestPrecondition(Protocol):
     def pre(self, block: Block, post: Expr) -> Expr:
-        """Compute the precondition, using each loop invariant at its boundary."""
+        """Строит предусловие блока, требуя инвариант на входе в каждый цикл."""
         ...
 
 
 class VCGenerator(Protocol):
     def generate(self, program: Program) -> tuple[VerificationCondition, ...]:
-        """Use an injected WP implementation to generate VCs in source order."""
+        """С помощью WP строит условия верификации в порядке исходного кода."""
         ...
 
 
 class Solver(Protocol):
     def check(self, vc: VerificationCondition) -> SolverResult:
-        """Check validity and return a model of the negation if it is satisfiable."""
+        """Ищет модель отрицания формулы. Невыполнимость отрицания даёт доказательство."""
         ...

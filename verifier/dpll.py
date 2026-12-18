@@ -1,10 +1,11 @@
-"""Independent DPLL validity checker for propositional verification conditions."""
+"""Независимая проверка пропозициональных формул методом DPLL."""
 
 from __future__ import annotations
 
 from .proof import Failed, Proved, SolverResult, Unknown, VerificationCondition
 from .syntax import Binary, Call, Expr, Literal, Quantified, Sort, Unary, Var
 
+# В КНФ каждый дизъюнкт состоит из литералов. Номер i обозначает переменную, −i — её отрицание.
 Clause = tuple[int, ...]
 CNF = tuple[Clause, ...]
 
@@ -18,6 +19,8 @@ class _SearchLimit(RuntimeError):
 
 
 class _Tseitin:
+    """Строит КНФ по Цейтину, связывая каждую бинарную подформулу с новой переменной."""
+
     def __init__(self, vc: VerificationCondition) -> None:
         self.sorts = {symbol.name: symbol.sort for symbol in vc.symbols}
         self.variables: dict[str, int] = {}
@@ -30,6 +33,7 @@ class _Tseitin:
         return variable
 
     def _add(self, *literals: int) -> None:
+        # Дизъюнкт с парой i и −i всегда истинен, его можно пропустить.
         unique = dict.fromkeys(literals)
         if all(-literal not in unique for literal in unique):
             self.clauses.append(tuple(unique))
@@ -39,6 +43,7 @@ class _Tseitin:
         if operator == "->":
             operator, left = "or", -left
         if operator == "and":
+            # Первые два дизъюнкта задают result → (left ∧ right), третий — обратную импликацию.
             self._add(-result, left)
             self._add(-result, right)
             self._add(result, -left, -right)
@@ -47,7 +52,7 @@ class _Tseitin:
             self._add(result, -right)
             self._add(-result, left, right)
         else:
-            # The remaining operators are Boolean equivalence and its negation.
+            # Для == кодируем эквивалентность, для != отрицаем её литерал.
             self._add(-result, -left, right)
             self._add(-result, left, -right)
             self._add(result, -left, -right)
@@ -57,6 +62,7 @@ class _Tseitin:
         return result
 
     def encode_negation(self, formula: Expr) -> CNF:
+        """Строит КНФ, равновыполнимую с отрицанием формулы."""
         encoded: dict[int, int] = {}
         pending = [(formula, False)]
         while pending:
@@ -100,6 +106,7 @@ class _Tseitin:
 
 
 def _assign(clauses: CNF, literal: int) -> CNF:
+    """Удаляет истинные дизъюнкты и вычёркивает из остальных отрицание выбранного литерала."""
     return tuple(
         tuple(term for term in clause if term != -literal) if -literal in clause else clause
         for clause in clauses
@@ -108,19 +115,22 @@ def _assign(clauses: CNF, literal: int) -> CNF:
 
 
 def _dpll(clauses: CNF, clause_budget: int) -> dict[int, bool] | None:
+    """Возвращает частичную модель КНФ (SAT) или None, если все ветви дали конфликт (UNSAT)."""
     model: dict[int, bool] = {}
     alternatives: list[tuple[CNF, dict[int, bool], int]] = []
     while clauses:
-        # Every search step scans the active clauses. Bound work on hard inputs.
+        # Лимит учитывает размер КНФ на каждом шаге поиска.
         clause_budget -= len(clauses)
         if clause_budget < 0:
             raise _SearchLimit
         shortest = min(clauses, key=len)
         if not shortest:
+            # Пустой дизъюнкт означает конфликт. Возвращаемся к последней развилке.
             if not alternatives:
                 return None
             clauses, model, literal = alternatives.pop()
         else:
+            # В единичном дизъюнкте выбор вынужден. Для более длинного сохраняем вторую ветвь.
             literal = shortest[0]
             if len(shortest) > 1:
                 alternatives.append((clauses, model.copy(), -literal))
@@ -130,7 +140,7 @@ def _dpll(clauses: CNF, clause_budget: int) -> dict[int, bool] | None:
 
 
 class DPLLSolver:
-    """Check a VC by searching for a satisfying assignment to its negation."""
+    """Ищет модель отрицания условия. Если её нет, условие доказано."""
 
     def check(self, vc: VerificationCondition) -> SolverResult:
         encoder = _Tseitin(vc)
@@ -143,4 +153,5 @@ class DPLLSolver:
             return Unknown("DPLL search limit exceeded")
         if model is None:
             return Proved()
+        # Выводим только исходные переменные. Пропуски в частичной модели заполняем False.
         return Failed({name: model.get(variable, False) for name, variable in encoder.variables.items()})

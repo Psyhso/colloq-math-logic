@@ -1,1 +1,1 @@
-"""Contracts and integration for the program verifier."""
+"""Проверка частичной корректности программ с аннотациями."""

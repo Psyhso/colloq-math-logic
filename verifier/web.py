@@ -1,4 +1,4 @@
-"""FastAPI transport for the program verifier."""
+"""HTTP-интерфейс верификатора и форматы запросов и ответов."""
 
 from typing import Annotated, Generic, Literal, TypeVar
 
@@ -83,6 +83,7 @@ def create_app(verifier: Verifier | None = None) -> FastAPI:
         try:
             return verifier.verify(request.source, request.solver)
         except SourceError as error:
+            # Ошибка разбора даёт HTTP 422. Контрмодель входит в обычный отчёт с HTTP 200.
             diagnostic = SourceDiagnostic(
                 message=error.message,
                 line=error.line,

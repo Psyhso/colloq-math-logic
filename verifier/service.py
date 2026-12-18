@@ -1,4 +1,4 @@
-"""Connect the parser, VC generator and a selected solver."""
+"""Проверка программы от разбора исходного текста до отчёта по каждому условию."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -33,15 +33,15 @@ class Report:
 
 
 class SolverUnavailable(LookupError):
-    """The requested solver is not registered in this application."""
+    """Запрошенный решатель не подключён."""
 
 
 class FormulaLimit(ValueError):
-    """A generated formula exceeds the expansion budget."""
+    """При выводе формулы превышен предел размера или глубины."""
 
 
 def format_expr(expr: Expr) -> str:
-    """Render an expression for the reader, preserving its grouping."""
+    """Выводит формулу со скобками, сохраняя порядок операций."""
     remaining = 20_000
 
     def render(node: Expr, depth: int = 1) -> str:
@@ -88,6 +88,7 @@ class Verifier:
         self.solvers = dict(solvers)
 
     def verify(self, source: str, solver: str = "z3") -> Report:
+        """Строит условия по дереву программы и проверяет каждое выбранным решателем."""
         engine = self.solvers.get(solver)
         if engine is None:
             raise SolverUnavailable(f"Solver '{solver}' is not configured")
@@ -103,6 +104,8 @@ class Verifier:
             raise ValueError("The generator must return the entry condition first")
 
         checks = tuple(check_condition(vc, engine) for vc in conditions)
+
+        # Одной контрмодели достаточно для failed, даже если другие проверки дали unknown.
         status = Status.PROVED
         if any(isinstance(check.result, Failed) for check in checks):
             status = Status.FAILED

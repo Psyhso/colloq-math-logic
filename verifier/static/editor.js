@@ -146,7 +146,7 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({source: program, solver: selectedSolver}),
     });
     const report = JSON.parse(await response.text(), (_key, value, context) => {
-      // Preserve integer model values beyond JavaScript's safe integer range.
+      // Для больших целых сохраняем исходную запись, чтобы не потерять точность.
       if (typeof value === "number" && !Number.isSafeInteger(value)) {
         return context?.source ?? value;
       }
