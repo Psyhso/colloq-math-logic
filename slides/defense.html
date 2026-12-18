@@ -67,36 +67,33 @@
 
   <section class="slide" aria-labelledby="derivative">
     <h2 id="derivative">Производная многочлена</h2>
-    <p class="math">[a₀, a₁, a₂, a₃] → [a₁, 2a₂, 3a₃]</p>
-    <pre><code>function derivative(p: poly) returns (dp: poly)
-requires len(p) == 4
-ensures len(dp) == 3
-  and coeff(dp, 0) == coeff(p, 1)
-  and coeff(dp, 1) == 2 * coeff(p, 2)
-  and coeff(dp, 2) == 3 * coeff(p, 3)
+    <p class="math">Для 1 ≤ k &lt; len(p) проверяем dp[k − 1] = k · p[k]</p>
+    <p>Порядок коэффициентов идёт от свободного члена к старшей степени. Для константы результат равен [0]. Для остальных многочленов работает цикл.</p>
+    <pre><code>i := 1;
+while i &lt; len(p)
+invariant 1 &lt;= i and i &lt;= len(p) and len(p) &gt; 1 and len(dp) == len(p) - 1
+  and (1 &lt;= k and k &lt; i -&gt; coeff(dp, k - 1) == k * coeff(p, k))
 {
-  dp := zero_poly(3);
-  dp := set_coeff(dp, 0, coeff(p, 1));
-  dp := set_coeff(dp, 1, 2 * coeff(p, 2));
-  dp := set_coeff(dp, 2, 3 * coeff(p, 3));
+  dp := set_coeff(dp, i - 1, i * coeff(p, i));
+  i := i + 1;
 }</code></pre>
-    <p>Подстановка через присваивания даёт условие <code>entry</code>. Его отрицание невыполнимо.</p>
+    <p>Доказаны вход, сохранение инварианта и выход.</p>
   </section>
 
   <section class="slide" aria-labelledby="countermodel">
-    <h2 id="countermodel">Контрмодель и воспроизводимая ошибка</h2>
-    <p>Меняем последнее присваивание на <code class="error">2 * coeff(p, 3)</code>.</p>
+    <h2 id="countermodel">Ошибка в теле цикла</h2>
+    <p>При записи в dp пропущен множитель <code class="error">i</code>.</p>
     <div class="columns">
       <section class="panel">
-        <h3>Модель Z3 для отрицания <code>entry</code></h3>
-        <p><code>p = [1, 1, 1, 1]</code></p>
-        <p>На этом входе условие о последнем коэффициенте нарушается.</p>
+        <h3>Контрмодель для preservation</h3>
+        <p>В начале шага i = k = 2 и p₂ = ½.</p>
+        <p>Требуется 2 × ½ = 1, но цикл запишет ½. Достижимость состояния не проверялась.</p>
       </section>
       <section class="panel">
-        <h3>Проверка на другом входе</h3>
-        <p>Вход <code>[1/2, −3, 2/3, 5/2]</code></p>
-        <p>Результат <code>[−3, 4/3, <span class="error">5</span>]</code></p>
-        <p>Контракт <code>[−3, 4/3, <strong>15/2</strong>]</code></p>
+        <h3>Контрольный запуск</h3>
+        <p>Вход <code>[5, 3, 2, 0, 4], k = 4</code></p>
+        <p>Результат <code>[3, 2, 0, <span class="error">4</span>]</code></p>
+        <p>Контракт <code>[3, 4, 0, <strong>16</strong>]</code></p>
       </section>
     </div>
   </section>

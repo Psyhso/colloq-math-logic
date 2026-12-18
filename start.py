@@ -1,0 +1,25 @@
+"""Start the local editor and open it once Uvicorn is listening."""
+
+import asyncio
+import webbrowser
+from socket import socket
+
+import uvicorn
+
+from verifier.web import app
+
+
+class LocalServer(uvicorn.Server):
+    async def startup(self, sockets: list[socket] | None = None) -> None:
+        await super().startup(sockets)
+        if self.started:
+            url = f"http://{self.config.host}:{self.config.port}/"
+            print(f"Open {url}  |  Stop: Ctrl+C", flush=True)
+            await asyncio.to_thread(webbrowser.open, url)
+
+
+if __name__ == "__main__":
+    try:
+        LocalServer(uvicorn.Config(app, host="127.0.0.1", port=8000)).run()
+    except KeyboardInterrupt:
+        pass

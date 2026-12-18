@@ -7,9 +7,9 @@
 | Функция и файлы | Вход для демонстрации | Верный результат → результат с ошибкой |
 | --- | --- | --- |
 | `gcd` · [ok](../../examples/gcd_ok.vfy) · [bug](../../examples/gcd_bug.vfy) | `6, 8` | `2 → 3` |
-| `derivative` · [ok](../../examples/derivative_ok.vfy) · [bug](../../examples/derivative_bug.vfy) | `[1/2, -3, 2/3, 5/2]` | Последний коэффициент `15/2 → 5` |
-| `simplify` · [ok](../../examples/simplify_ok.vfy) · [bug](../../examples/simplify_bug.vfy) | `-6/8` | `-3/4 → -3/2` |
+| `derivative` · [ok](../../examples/derivative_ok.vfy) · [bug](../../examples/derivative_bug.vfy) | `[5, 3, 2, 0, 4], k = 4` | `[3, 4, 0, 16] → [3, 2, 0, 4]` |
+| `simplify` · [ok](../../examples/simplify_ok.vfy) · [bug](../../examples/simplify_bug.vfy) | `-6/8` | `-3/4 → -3/8` |
 
-**Где смотреть.** Ожидаемые вердикты записаны в [cases.json](../../examples/cases.json). У НОД второй аргумент и у дроби знаменатель ограничены диапазоном 1–8, у производной четыре входных коэффициента. Соответствие прошлогодним исходникам остаётся неподтверждённым. [Разбор контрактов](../examples.md)
+**Где смотреть.** Ожидаемые вердикты записаны в [cases.json](../../examples/cases.json). Для всех программ есть три условия. У НОД и сокращения дроби ошибка нарушает `exit`, у производной — `preservation`. Соответствие прошлогодним исходникам остаётся неподтверждённым. [Разбор контрактов](../examples.md)
 
 **Проверка из корня репозитория** — `uv run pytest -q tests/test_acceptance.py -k manifest`.
